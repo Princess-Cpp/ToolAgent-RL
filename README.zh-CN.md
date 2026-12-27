@@ -6,6 +6,8 @@
 
 本项目是两阶段项目 **ToolAgent-SFT → ToolAgent-RL** 的 Phase 2；Phase 1 报告见 [docs/PHASE1_SFT.md](docs/PHASE1_SFT.md)，其代码已包含在本仓库中，SFT baseline 在所有对照中复用。Phase 1 表明，在强基座上，格式/合法性指标会饱和，因此真正有趣的问题不是“能否微调”，而是**后训练何时能胜过强 SFT 基线，以及增益来自哪里？**
 
+> 第一次看？先读 [`docs/READING_GUIDE.md`](docs/READING_GUIDE.md)，里面是 10/30/90 分钟的阅读路线。
+
 ## 研究问题
 
 1. 在 SFT 之后，在策略 RL（GRPO）能否提升工具调用准确率，还是验证器过滤的自训练基线（RFT）就足够？

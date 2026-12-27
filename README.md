@@ -9,6 +9,8 @@ is not "can we fine-tune" but **when does post-training beat a strong SFT
 baseline, and where does the gain come from?** The Phase 1 code is included in
 this repository; its SFT baseline is reused in every comparison.
 
+> New here? Start with [`docs/READING_GUIDE.md`](docs/READING_GUIDE.md) for a 10/30/90-minute reading path.
+
 ## Research questions
 
 1. After SFT, does on-policy RL (GRPO) improve tool-call accuracy, or is a
