@@ -1,0 +1,273 @@
+"""Convert xLAM tool definitions to OpenAI/Qwen tool schemas.
+
+xLAM stores ``tools`` as a JSON string.  Each tool has a flat parameter map
+``name -> {type, description, required?, default?}``.  Qwen3.5's chat template
+expects the OpenAI function-tool envelope with a JSON-Schema ``parameters``
+object, so this module performs that conversion and also contains the
+evaluation-side parser/validator for the Qwen3.5 XML tool-call format.
+"""
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+TYPE_MAP = {
+    "str": "string",
+    "string": "string",
+    "text": "string",
+    "int": "integer",
+    "integer": "integer",
+    "float": "number",
+    "number": "number",
+    "double": "number",
+    "bool": "boolean",
+    "boolean": "boolean",
+    "list": "array",
+    "array": "array",
+    "dict": "object",
+    "object": "object",
+    "mapping": "object",
+}
+
+
+def parse_jsonish(value: Any) -> Any:
+    """Decode a JSON string when it looks like a JSON container."""
+    if isinstance(value, str):
+        text = value.strip()
+        if text[:1] in {"{", "["}:
+            try:
+                return json.loads(text)
+            except json.JSONDecodeError:
+                return value
+    return value
+
+
+def _is_required(spec: dict[str, Any]) -> bool:
+    value = spec.get("required", False)
+    if isinstance(value, str):
+        return value.strip().lower() in {"true", "1", "yes", "required"}
+    return bool(value)
+
+
+def _json_type(raw: Any) -> str:
+    if not isinstance(raw, str):
+        return "string"
+    return TYPE_MAP.get(raw.strip().lower(), "string")
+
+
+def _parameter_schema(spec: Any) -> dict[str, Any]:
+    if not isinstance(spec, dict):
+        return {"type": "string"}
+    js_type = _json_type(spec.get("type", "string"))
+    prop: dict[str, Any] = {
+        "type": js_type,
+        "description": str(spec.get("description", "")),
+    }
+    for key in ("default", "enum", "minimum", "maximum"):
+        if key in spec:
+            prop[key] = spec[key]
+    if js_type == "array":
+        items = spec.get("items")
+        if isinstance(items, str):
+            prop["items"] = {"type": _json_type(items)}
+        elif isinstance(items, dict):
+            if "properties" in items:
+                prop["items"] = _object_schema(items)
+            else:
+                prop["items"] = _parameter_schema(items)
+        elif items is not None:
+            prop["items"] = {}
+    elif js_type == "object" and isinstance(spec.get("properties"), dict):
+        prop.update(_object_schema(spec))
+    return prop
+
+
+def _object_schema(spec: dict[str, Any]) -> dict[str, Any]:
+    raw_properties = spec.get("properties")
+    if not isinstance(raw_properties, dict):
+        raw_properties = {}
+    properties = {
+        str(name): _parameter_schema(param_spec)
+        for name, param_spec in raw_properties.items()
+    }
+    required: list[str] = []
+    for name, param_spec in raw_properties.items():
+        if isinstance(param_spec, dict) and _is_required(param_spec):
+            required.append(str(name))
+    explicit_required = spec.get("required")
+    if isinstance(explicit_required, list):
+        for name in explicit_required:
+            if str(name) not in required:
+                required.append(str(name))
+    return {"type": "object", "properties": properties, "required": required}
+
+
+def convert_tool(tool: Any) -> dict[str, Any] | None:
+    if not isinstance(tool, dict):
+        return None
+    name = tool.get("name")
+    if not isinstance(name, str) or not name.strip():
+        return None
+    parameters = parse_jsonish(tool.get("parameters", {}))
+    if not isinstance(parameters, dict):
+        parameters = {}
+    if "properties" in parameters:
+        schema = _object_schema(parameters)
+    else:
+        schema = _object_schema({"properties": parameters})
+    return {
+        "type": "function",
+        "function": {
+            "name": name.strip(),
+            "description": str(tool.get("description", "")),
+            "parameters": schema,
+        },
+    }
+
+
+def convert_tools(raw_tools: Any) -> list[dict[str, Any]]:
+    tools = parse_jsonish(raw_tools)
+    if not isinstance(tools, list):
+        return []
+    converted: list[dict[str, Any]] = []
+    for tool in tools:
+        converted_tool = convert_tool(tool)
+        if converted_tool is not None:
+            converted.append(converted_tool)
+    return converted
+
+
+def tools_by_name(tools: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    return {
+        tool["function"]["name"]: tool["function"]
+        for tool in tools
+        if isinstance(tool, dict) and "function" in tool
+    }
+
+
+# ---------------------------------------------------------------------------
+# Qwen3.5 XML tool-call parser and validator
+# ---------------------------------------------------------------------------
+
+_TOOL_BLOCK_RE = re.compile(
+    r"<tool_call>\s*<function=([^>\s]+)>\s*(.*?)\s*</function>\s*</tool_call>",
+    re.DOTALL,
+)
+_PARAMETER_RE = re.compile(
+    r"<parameter=([^>\s]+)>\s*(.*?)\s*</parameter>",
+    re.DOTALL,
+)
+
+
+def parse_generated_tool_calls(text: str) -> tuple[list[dict[str, Any]], bool]:
+    """Parse Qwen3.5 ``<tool_call>`` blocks.
+
+    Returns ``(calls, all_blocks_well_formed)``.  Argument values are kept as
+    raw strings here; :func:`validate_and_coerce_call` applies the tool schema.
+    """
+    if not isinstance(text, str) or "<tool_call>" not in text:
+        return [], False
+    blocks = _TOOL_BLOCK_RE.findall(text)
+    opens = text.count("<tool_call>")
+    all_well_formed = bool(blocks) and len(blocks) == opens
+    calls: list[dict[str, Any]] = []
+    for name, body in blocks:
+        raw_arguments: dict[str, str] = {}
+        for param_name, raw_value in _PARAMETER_RE.findall(body):
+            raw_arguments[param_name] = raw_value
+        calls.append({"name": name, "raw_arguments": raw_arguments})
+    return calls, all_well_formed
+
+
+def _coerce_scalar(raw: str, expected_type: str) -> tuple[bool, Any]:
+    value = raw.strip()
+    if expected_type == "string":
+        return True, value
+    if expected_type == "integer":
+        # xLAM's tool cards sometimes declare a numeric field as ``int`` while
+        # the default and gold arguments are floats (e.g. timezone.lng).
+        # Accept both integer and non-integer JSON numbers rather than turning
+        # a semantically valid argument into a false negative.
+        try:
+            number = float(value)
+        except ValueError:
+            return False, None
+        return True, int(number) if number.is_integer() else number
+    if expected_type == "number":
+        try:
+            return True, float(value)
+        except ValueError:
+            return False, None
+    if expected_type == "boolean":
+        lowered = value.lower()
+        if lowered in {"true", "1"}:
+            return True, True
+        if lowered in {"false", "0"}:
+            return True, False
+        return False, None
+    if expected_type in {"array", "object"}:
+        try:
+            parsed = json.loads(value)
+        except json.JSONDecodeError:
+            return False, None
+        if expected_type == "array" and not isinstance(parsed, list):
+            return False, None
+        if expected_type == "object" and not isinstance(parsed, dict):
+            return False, None
+        return True, parsed
+    # Unknown schema type: prefer JSON, but fall back to a string.
+    try:
+        return True, json.loads(value)
+    except json.JSONDecodeError:
+        return True, value
+
+
+def validate_and_coerce_call(
+    call: dict[str, Any],
+    tool_functions: dict[str, dict[str, Any]],
+) -> tuple[bool, dict[str, Any], str | None]:
+    """Return ``(legal, call_with_typed_arguments, reason)``."""
+    name = call.get("name")
+    if not isinstance(name, str) or name not in tool_functions:
+        return False, {"name": name, "arguments": {}}, "unknown_tool"
+    function = tool_functions[name]
+    schema = function.get("parameters", {})
+    properties = schema.get("properties", {})
+    required = schema.get("required", [])
+    raw_arguments = call.get("raw_arguments", {})
+    for param_name in raw_arguments:
+        if param_name not in properties:
+            return False, {"name": name, "arguments": {}}, "unknown_parameter"
+    for param_name in required:
+        if param_name not in raw_arguments:
+            return False, {"name": name, "arguments": {}}, "missing_required"
+    arguments: dict[str, Any] = {}
+    for param_name, raw_value in raw_arguments.items():
+        expected_type = properties.get(param_name, {}).get("type", "string")
+        ok, value = _coerce_scalar(raw_value, expected_type)
+        if not ok:
+            return False, {"name": name, "arguments": {}}, f"type:{param_name}"
+        arguments[param_name] = value
+    return True, {"name": name, "arguments": arguments}, None
+
+
+def normalize_comparable(value: Any) -> Any:
+    """Normalize values for exact argument comparison.
+
+    Booleans stay booleans, numbers stay numbers, and dict/list recursion keeps
+    the comparison structural.  Strings are left untouched.
+    """
+    if isinstance(value, dict):
+        return {str(k): normalize_comparable(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [normalize_comparable(v) for v in value]
+    return value
+
+
+def call_key(call: dict[str, Any]) -> str:
+    return json.dumps(
+        {"name": call.get("name"), "arguments": normalize_comparable(call.get("arguments", {}))},
+        ensure_ascii=False,
+        sort_keys=True,
+    )

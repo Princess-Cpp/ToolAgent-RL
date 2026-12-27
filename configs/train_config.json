@@ -1,0 +1,22 @@
+{
+  "model_path": "/root/shared-nvme/models/Qwen3.5-4B",
+  "train_file": "/root/shared-nvme/ToolAgent-SFT/data/processed/train.jsonl",
+  "val_file": "/root/shared-nvme/ToolAgent-SFT/data/processed/val.jsonl",
+  "output_dir": "/root/shared-nvme/ToolAgent-SFT/outputs/lora_qwen3_5_4b",
+  "max_seq_len": 2048,
+  "max_steps": 50,
+  "max_steps_note": "Selected checkpoint-50. The actual run was started with --max-steps 100 and stopped after checkpoint-50; see train_log_full.jsonl.",
+  "gradient_accumulation_steps": 8,
+  "effective_batch_size": 8,
+  "learning_rate": 0.0002,
+  "warmup_steps": 10,
+  "max_grad_norm": 1.0,
+  "lora": {
+    "r": 16,
+    "alpha": 32,
+    "dropout": 0.05
+  },
+  "eval_every": 50,
+  "save_steps": [50],
+  "seed": 42
+}

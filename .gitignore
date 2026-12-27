@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+outputs/
+logs/
+*.log
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.gguf
+.env
+.DS_Store
+INTERVIEW_NOTES.md
+RESEARCH_DIRECTION.md

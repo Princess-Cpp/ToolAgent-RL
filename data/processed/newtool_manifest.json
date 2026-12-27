@@ -1,0 +1,19 @@
+{
+  "rows": 200,
+  "seed": 2026,
+  "domains": {
+    "clinic": 40,
+    "fleet": 40,
+    "ledger": 40,
+    "cloud": 40,
+    "campus": 40
+  },
+  "num_calls_distribution": {
+    "1": 160,
+    "2": 40
+  },
+  "tool_count_min": 6,
+  "tool_count_max": 6,
+  "source": "synthetic_newtool",
+  "used_for_training": false
+}
