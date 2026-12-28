@@ -32,7 +32,7 @@ tools: [{"type":"function","function":{name,description,parameters:{type:object,
 
 - GPU：RTX 4090 1×24GB（容器 `opencsr-rl-24g`，Paratera 并行智算云，西北三区）。
 - 环境：Python 3.11.18；`torch 2.5.1+cu121`（CUDA available）；`transformers 5.14.1`；`peft 0.20.0`；`accelerate 1.15.0`。
-- `accelerate` 必须固定在 1.15.0：安装时最新版要求 `torch>=2.6`，会自动破坏项目的 torch 2.5.1 环境；`peft` 固定 0.20.0。
+- `accelerate` 必须固定在 1.15.0：新版 `accelerate` 要求 `torch>=2.6`，pip 可能为了满足依赖尝试升级 torch，导致与项目的 torch 2.5.1 环境不匹配；`peft` 固定 0.20.0。
 - 基座模型：[Qwen/Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B)，Apache-2.0，4B 语言模型 + 视觉编码器（多模态）；本项目只用文本工具调用数据。
 - 本次模型资产：HF 仓库的 `config.json`/tokenizer/`model.safetensors.index.json`，与 ModelScope 的同版本两个 safetensors（ModelScope 下载速度更快）。两个权重文件的 SHA256 已核对：
   - `model.safetensors-00001-of-00002.safetensors`: `26a93f066e1916adb13453dae5a0c707c0fbc71299ed98779571a907b8e74c61`
