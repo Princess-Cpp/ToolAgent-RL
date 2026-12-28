@@ -26,6 +26,10 @@
 | label contract | 标签契约 | 数据/标签必须满足的接口约定，由 `check_mask.py` 校验 |
 | supervised token | 被监督 token | label 不为 IGNORE_INDEX、参与 loss 的 token |
 | XML tool call | XML 工具调用 | Qwen3.5 用 `<tool_call><function=...><parameter=...>` 表示工具调用 |
+| PEFT | 参数高效微调库 | Hugging Face 的 PEFT 库；本项目用它实现 LoRA adapter |
+| LoRA | 低秩适配 | 冻结基座，只训练低秩矩阵；本项目 r=16、alpha=32 |
+| cu121 | CUDA 12.1 构建 | PyTorch wheel 的 CUDA 构建标签，不是 CUDA Toolkit 版本 |
+| transformers | Hugging Face Transformers | 加载模型、tokenizer、chat template 的库 |
 
 ## 1. Holdout
 
@@ -504,6 +508,71 @@ Riverside Clinic
 解析器代码位置：见 [toolagent/schema.py](toolagent/schema.py)；XML 渲染器见 [scripts/generate_newtool_eval.py](scripts/generate_newtool_eval.py) 的 `calls_to_xml()`；示例测试见 [tests/test_core.py](tests/test_core.py)。
 
 注意：XML 工具调用格式是“模型输出/解析协议”，assistant-only label contract 是“哪些 token 计算 loss”的训练数据约定，两者不是同一个层面的东西。
+
+## 16. 训练依赖与版本口径（torch / transformers / peft）
+
+本项目依赖集中在 `requirements.txt`；容易混淆的几个包和版本说明如下。
+
+| 依赖 | 版本 | 是什么 | 不是什么 |
+|---|---|---|---|
+| `torch` | `2.5.1+cu121` | PyTorch；`+cu121` 表示 CUDA 12.1 构建 | 不是 CUDA Toolkit 安装器；`cu121` 不是机器上唯一 CUDA 版本 |
+| `transformers` | `5.14.1` | Hugging Face 的模型/tokenizer/chat template 库 | 不是 CUDA 构建，也不是模型权重本身 |
+| `peft` | `0.20.0` | Hugging Face 的 Parameter-Efficient Fine-Tuning 库 | 不是具体算法；LoRA 是它支持的一种方法 |
+| `tokenizers` | `0.22.2` | tokenizer 后端 | 不是模型 |
+| `accelerate` | `1.15.0` | 设备、混合精度、offload 等辅助库 | 不是分布式训练框架本身 |
+| `safetensors` | `0.8.0` | 安全权重序列化格式/库 | 不是训练算法 |
+| `huggingface-hub` | `1.33.0` | 模型/数据仓库客户端 | 不是训练框架 |
+
+### 16.1 `torch + cu121`
+
+`torch==2.5.1+cu121` 表示 PyTorch 2.5.1 的 CUDA 12.1 wheel：
+
+```text
+torch 2.5.1 + CUDA 12.1 build
+```
+
+它需要兼容的 NVIDIA 驱动；但 `+cu121` 是 PyTorch wheel 的编译目标，不等于系统里一定安装了完整 CUDA Toolkit。检查：
+
+```python
+import torch
+print(torch.__version__)      # 2.5.1+cu121
+print(torch.version.cuda)     # 12.1
+print(torch.cuda.is_available())
+```
+
+### 16.2 `transformers`
+
+Transformers 负责：
+
+- `AutoTokenizer` / `AutoModelForCausalLM` 加载 Qwen；
+- chat template 与工具调用文本格式；
+- 生成、tokenize、模型配置等接口；
+- 与 PyTorch 后端配合运行。
+
+它本身不是 CUDA 版本；CUDA 支持来自 `torch` 的构建。Qwen3.5 的模型结构、chat template 或 tool-call 格式对 Transformers 版本可能敏感，所以这里锁到 `5.14.1`。
+
+### 16.3 `peft` 和 LoRA
+
+- **PEFT** 是 Parameter-Efficient Fine-Tuning 的方法/库统称；
+- **LoRA** 是 PEFT 里的具体方法：冻结基座，训练低秩矩阵；
+- 项目中 PEFT 主要用于 LoRA adapter，配置为 `r=16, alpha=32`。
+
+代码对象：
+
+- `LoraConfig`：LoRA 的 rank、alpha、target modules 等；
+- `get_peft_model` / `PeftModel`：给基座挂 adapter；
+- `merge_and_unload`：把 adapter 合并回基座用于评测；
+- `disable_adapter`：临时关闭 adapter，本项目用它让同一份 SFT 权重充当参考模型，避免再保存一份 base。
+
+### 16.4 Hugging Face 这个说法要不要写进技术栈
+
+严格说，**Hugging Face 是生态/公司**；技术栈应该写具体的 `Transformers`、`PEFT`、`safetensors` 等库。项目技术栈因此写：
+
+```text
+Python、PyTorch、Transformers、PEFT（LoRA）、pytest
+```
+
+而不是把 `Hugging Face` 单独列成技术。
 
 ## 相关文档
 
