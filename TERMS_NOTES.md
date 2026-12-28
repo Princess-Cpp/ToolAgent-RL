@@ -15,6 +15,7 @@
 | credible interval | credible interval | 可信区间 | 贝叶斯框架下给定数据的后验区间，解释不同于置信区间 |
 | bootstrap | bootstrap | 自助法 | 有放回重采样，估计统计量的抽样分布 |
 | paired bootstrap | paired bootstrap | 配对 bootstrap | 对同一批样本的两种结果配对重采样，估计差异的置信区间 |
+| percentile bootstrap | percentile bootstrap | 百分位 bootstrap | 用 bootstrap 分布的分位数构造置信区间 |
 | ToolShift-200 | — | — | 本项目自建的新工具 OOD 测试集 |
 | BFCL | Berkeley Function Calling Leaderboard | 伯克利函数调用排行榜 | 公开的工具调用 benchmark |
 | UC Berkeley | University of California, Berkeley | 加州大学伯克利分校 | BFCL 的推出机构 |
@@ -276,6 +277,35 @@ for _ in range(10000):
 - bootstrap 用来给出**差异的置信区间**；McNemar 用来给出**配对二分类检验的 p 值**，两者配合使用；
 - 本项目的结果：SFT−base = `-6.5pp`，95% CI `[-13.0, 0.0]`，McNemar `p=0.072`，因此按 0.05 水平不显著；
 - 这里的“95%”仍是区间构造方法的长期覆盖率，不是“这个具体区间有 95% 概率包含真实差异”。
+
+### 4.5 百分位法（percentile bootstrap）
+
+配对 bootstrap 的 10,000 个差值组成一个分布。取这个分布的**第 2.5% 和第 97.5% 分位数**作为 95% 置信区间的上下界，叫做 percentile bootstrap。
+
+计算逻辑（对应 `scripts/analyze_08b_ci.py`）：
+
+```python
+diffs = []
+for _ in range(10000):
+    delta = 0
+    for _ in range(200):
+        i = rng.randrange(200)       # 有放回抽一条 prompt
+        delta += sft[i] - base[i]    # 同一 prompt 的配对差
+    diffs.append(100 * delta / 200)
+
+diffs.sort()
+lo = diffs[int(0.025 * (10000 - 1))]   # 第 2.5% 分位数附近
+hi = diffs[int(0.975 * (10000 - 1))]   # 第 97.5% 分位数附近
+```
+
+这里要注意：
+
+- 10,000 次是**计算重采样**，不是训练 10,000 个模型；
+- 每次重采样都抽 200 条，且保留同一条 prompt 的 base/SFT 配对；
+- 分位数是在“10,000 个差值”上取，不是在原始 200 条样本上取；
+- 不是 `均值 ± 1.96 * SE` 的正态近似，因此不要求差值分布严格正态；
+- 得到的区间是 `[-13.0pp, 0.0pp]`；它包含 0，因此按 0.05 水平不显著；
+- 这里的 95% 仍是构造方法的长期覆盖率，不是“这个具体区间有 95% 概率包含真实差异”。
 
 ## 5. ToolShift-200
 
