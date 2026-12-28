@@ -233,7 +233,7 @@ python scripts/evaluate.py \
 - `--max-new-tokens 256`：最多生成 256 个新 token；
 - `--batch-size 4`：单卡 24GB 评测；
 - `--tokenizer` 不传时默认使用 `--model-path` 下的 tokenizer；
-- 使用 transformers 的 **greedy decoding**，不是 vLLM。
+- 使用 transformers 的 **greedy decoding**（每步选择概率最高的 token，不做随机采样），不是 vLLM。
 
 ### 6.2 评 SFT（合并后的模型）
 

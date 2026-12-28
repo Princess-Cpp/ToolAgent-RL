@@ -14,6 +14,7 @@
 | τ-bench | — | 多轮工具调用 Agent 基准 |
 | pass@k | — | k 次中至少一次成功 |
 | pass^k | — | k 次全部成功 |
+| greedy decoding | 贪心解码 | 每步取当前概率最高的 token；不做采样 |
 | P95 | 第 95 百分位数 | 衡量数据长尾的统计量 |
 | p-value | P 值 | 原假设成立时观察到当前或更极端结果的概率 |
 | null hypothesis | 原假设 | 统计检验中先假定成立的命题 |
@@ -611,6 +612,56 @@ Qwen3.5-4B 是包含视觉编码器的多模态模型，但本项目的数据、
 ### 17.3 为什么不是纯文本 4B
 
 Qwen3.5-4B 的多模态结构是模型本身的一部分，不是本项目的输入扩展。把它称为“4B 文本模型”会漏掉视觉编码器；把它称为“4B 多模态项目”又会夸大本项目的实验范围。面试时按上面的准确表述说即可。
+
+## 18. Greedy 解码（Greedy Decoding）
+
+**greedy decoding** 指每一步都选择当前概率最高的 token，不做随机采样：
+
+```python
+next_token = argmax(model_logits)
+```
+
+生成时重复：
+
+1. 输入 prompt；
+2. 模型输出下一步的词表概率；
+3. 取概率最大的 token；
+4. 把它接回输入，继续生成；
+5. 直到遇到 EOS 或达到 `max_new_tokens`。
+
+### 18.1 与采样、beam search 的区别
+
+| 方法 | 怎么选 token | 特点 |
+|---|---|---|
+| greedy decoding | 每步 argmax | 确定性、简单、快；容易局部最优 |
+| sampling | 按概率随机抽 | 需要 `temperature` / `top-k` / `top-p`；结果随机 |
+| beam search | 保留多个候选序列 | 更全局，但更贵、也更复杂 |
+
+greedy 不使用 `temperature`、`top-k`、`top-p`；这些参数只在 sampling 时有意义。`do_sample=False` 时，transformers 走 greedy（或配置的 beam search）。
+
+### 18.2 本项目怎么用
+
+`scripts/evaluate.py` 固定使用 greedy decoding：
+
+```text
+max_new_tokens = 256
+batch_size = 4
+decoding = "greedy"
+```
+
+原因：
+
+- 去掉采样随机性，使 base 和 SFT 的对比更可复现；
+- 固定 `max_new_tokens`、batch size、评测数据和 prompt/tools；
+- 让差异更多来自模型权重，而不是采样运气。
+
+代价：
+
+- greedy 是逐步局部最优，可能错过全局更好的序列；
+- 工具调用中，如果前面选错参数，后面可能继续沿着错误路径生成；
+- 因此还要配合多 seed 训练、更大的 eval 集和配对统计，不能只看单次 greedy 分数。
+
+**注意**：这里的 greedy 是“每步取最大概率 token”的解码策略，不是图算法里的 greedy 算法；也不是“加码”。
 
 ## 相关文档
 
