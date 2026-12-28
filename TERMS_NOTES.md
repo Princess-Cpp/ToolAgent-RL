@@ -6,28 +6,28 @@
 
 | 术语 | 英文全称 | 中文 | 含义 / 本报告中的用法 |
 |---|---|---|---|
-| holdout | holdout | 留出集 / 保留集 | 不参与训练、用于评估的数据 |
+| holdout | — | 留出集 / 保留集 | 不参与训练、用于评估的数据 |
 | OOD | Out-of-Distribution | 分布外 | 评测分布与训练分布不同 |
-| point estimate | point estimate | 点估计 | 用一个具体数值估计指标 |
-| confidence interval | confidence interval (CI) | 置信区间 | 表示点估计的不确定性范围 |
+| point estimate | — | 点估计 | 用一个具体数值估计指标 |
+| confidence interval | — | 置信区间 | 表示点估计的不确定性范围 |
 | ToolShift-200 | — | — | 本项目自建的新工具 OOD 测试集 |
 | BFCL | Berkeley Function Calling Leaderboard | 伯克利函数调用排行榜 | 公开的工具调用 benchmark |
 | UC Berkeley | University of California, Berkeley | 加州大学伯克利分校 | BFCL 的推出机构 |
 | τ-bench | — | — | 多轮工具调用 Agent 基准 |
 | pass@k | — | — | k 次中至少一次成功 |
 | pass^k | — | — | k 次全部成功 |
-| greedy decoding | greedy decoding | 贪心解码 | 每步取当前概率最高的 token；不做采样 |
+| greedy decoding | — | 贪心解码 | 每步取当前概率最高的 token；不做采样 |
 | P95 | 95th percentile | 第 95 百分位数 | 衡量数据长尾的统计量 |
 | p-value | probability value | P 值 | 原假设成立时观察到当前或更极端结果的概率 |
-| null hypothesis | null hypothesis | 原假设 | 统计检验中先假定成立的命题 |
-| McNemar test | McNemar's test | McNemar 检验 | 配对二分类数据的显著性检验 |
-| discordant pair | discordant pair | 不一致样本对 | 两种方法一个成功、一个失败的配对样本 |
+| null hypothesis | — | 原假设 | 统计检验中先假定成立的命题 |
+| McNemar test | — | McNemar 检验 | 配对二分类数据的显著性检验 |
+| discordant pair | — | 不一致样本对 | 两种方法一个成功、一个失败的配对样本 |
 | binomial | binomial distribution | 二项分布 | n 次独立二元试验中的成功次数分布 |
 | assistant-only mask | assistant-only label mask | 仅监督 assistant 的标签掩码 | 只对 assistant token 计算 loss，system/user/tool 上下文被忽略 |
-| assistant span | assistant span | assistant 片段 | `train_on=true` 的 span；必须是 assistant 且 label 非 IGNORE |
-| context span | context span | 上下文片段 | `train_on=false` 的 span；label 必须全部是 IGNORE |
-| label contract | label contract | 标签契约 | 数据/标签必须满足的接口约定，由 `check_mask.py` 校验 |
-| supervised token | supervised token | 被监督 token | label 不为 IGNORE_INDEX、参与 loss 的 token |
+| assistant span | — | assistant 片段 | `train_on=true` 的 span；必须是 assistant 且 label 非 IGNORE |
+| context span | — | 上下文片段 | `train_on=false` 的 span；label 必须全部是 IGNORE |
+| label contract | — | 标签契约 | 数据/标签必须满足的接口约定，由 `check_mask.py` 校验 |
+| supervised token | — | 被监督 token | label 不为 IGNORE_INDEX、参与 loss 的 token |
 | XML tool call | Extensible Markup Language (XML) tool call | XML 工具调用 | Qwen3.5 用 `<tool_call><function=...><parameter=...>` 表示工具调用 |
 | PEFT | Parameter-Efficient Fine-Tuning | 参数高效微调库 | Hugging Face 的 PEFT 库；本项目用它实现 LoRA adapter |
 | LoRA | Low-Rank Adaptation | 低秩适配 | 冻结基座，只训练低秩矩阵；本项目 r=16、alpha=32 |
