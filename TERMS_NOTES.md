@@ -14,6 +14,18 @@
 | τ-bench | — | 多轮工具调用 Agent 基准 |
 | pass@k | — | k 次中至少一次成功 |
 | pass^k | — | k 次全部成功 |
+| P95 | 第 95 百分位数 | 衡量数据长尾的统计量 |
+| p-value | P 值 | 原假设成立时观察到当前或更极端结果的概率 |
+| null hypothesis | 原假设 | 统计检验中先假定成立的命题 |
+| McNemar test | McNemar 检验 | 配对二分类数据的显著性检验 |
+| discordant pair | 不一致样本对 | 两种方法一个成功、一个失败的配对样本 |
+| binomial | 二项分布 | n 次独立二元试验中的成功次数分布 |
+| assistant-only mask | 仅监督 assistant 的标签掩码 | 只对 assistant token 计算 loss，system/user/tool 上下文被忽略 |
+| assistant span | assistant 片段 | `train_on=true` 的 span；必须是 assistant 且 label 非 IGNORE |
+| context span | 上下文片段 | `train_on=false` 的 span；label 必须全部是 IGNORE |
+| label contract | 标签契约 | 数据/标签必须满足的接口约定，由 `check_mask.py` 校验 |
+| supervised token | 被监督 token | label 不为 IGNORE_INDEX、参与 loss 的 token |
+| XML tool call | XML 工具调用 | Qwen3.5 用 `<tool_call><function=...><parameter=...>` 表示工具调用 |
 
 ## 1. Holdout
 
@@ -216,6 +228,290 @@ pass@k_hat = (1 / T) * sum_i (1 - C(n - c_i, k) / C(n, k))
 
 注意报告中的 **83.8% pass@4** 表示“4 次采样中至少一次语义完全正确”的比例，是能力空间探测，**不是 pass^4 的稳定成功率**，两者不能混用。公式中的独立性假设在实际采样中可能不完全成立，因此结果应结合报告方式解释。
 
+## 10. P95（第 95 百分位数）
+
+**P95** 是第 95 百分位数：把数据从小到大排序后，约有 95% 的样本不超过这个值，最高的约 5% 样本大于这个值。
+
+在 README 中：
+
+> token 长度 350 / 657 / 1174 / 1978（min / median / P95 / max）
+
+表示：
+
+- 最短约 350 个 token；
+- 中位数约 657；
+- **95% 的样本不超过 1174 个 token**；
+- 最长约 1978；
+- 只有约 5% 的样本超过 1174，属于长尾部分。
+
+### 为什么报告 P95
+
+P95 的意义是：**用一个较稳健的上界描述数据长尾，同时避免被极端值或平均值误导。**
+
+在 token 长度统计中：
+
+- `min`：最短样本有多短；
+- `median`：一半样本的长度；
+- `P95`：95% 的样本长度不超过它，是长尾部分的参考边界；
+- `max`：最长样本有多长。
+
+只看中位数会忽略长尾；只看最大值又可能被单个极端样本影响。P95 的价值在于说明“绝大多数样本的风险边界在哪里”。
+
+在本项目中，它主要用于设置**最大序列长度**、估算显存和训练成本：
+
+- 如果把最大长度设为 1174，会截断约 5% 的样本；
+- 当前样本最大长度为 1978，配置最大序列长度为 2048，基本覆盖全部样本；
+- 如果未来数据更多或长文本占比变化，P95 和 max 都需要重新统计。
+
+因此，P95 用于**数据分布和工程预算分析**，不是模型准确率，也不是统计显著性的 p 值。它回答的问题是：
+
+> **要覆盖绝大多数样本，需要准备多长的输入？**
+
+因此 P95 描述的是**数据分布的长尾程度**，不是平均值，不是准确率，也不是 p 值。它和 p 值的区别是：
+
+> **P95：数据本身的分位数。**
+> **p 值：某个统计假设下的概率。**
+
+## 11. p 值（p-value）与原假设
+
+**原假设（null hypothesis，H0）** 是统计检验中先假定成立的命题。例如：
+
+> H0：base 和 SFT 在 ToolShift-200 上的真实性能相同。
+
+**p 值**表示：在原假设成立的前提下，观察到当前结果或更极端结果的概率：
+
+```
+p = P(观察到当前或更极端结果 | H0 为真)
+```
+
+例如，如果 H0 是“base 和 SFT 没有差异”，p = 0.03 表示：如果两者真的没有差异，仅靠抽样波动出现当前这么大或更大差异的概率约为 3%。
+
+常见阈值是：
+
+- `p < 0.05`：数据与原假设不一致，通常称为“统计显著”；
+- `p >= 0.05`：现有证据不足以拒绝原假设，但不等于证明原假设成立。
+
+常见错误理解：
+
+- 错误：`p < 0.05` 表示“有 95% 概率方法更好”。
+- 错误：`p = 0.03` 表示“原假设有 3% 概率成立”。
+- 错误：p 值越小，效果一定越大。
+
+更准确的理解是：p 值只衡量**数据与原假设的冲突程度**，不衡量差异的实际大小。一个很小的提升在样本量很大时也可能显著；一个很大的提升在样本量很小时也可能不显著。
+
+其他注意事项：
+
+- 单侧和双侧检验的 p 值不同，应事先决定；
+- 同时比较多个方法、多个指标时，应做多重比较校正，或事先指定主要指标；
+- p 值应与效应大小、置信区间和样本量一起报告；
+- 不显著不等于“没有差异”，只表示“证据不足”。
+
+## 12. McNemar 检验
+
+**McNemar 检验**用于**配对二分类数据**。典型场景是同一批样本用两种方法评估，例如 0.8B base 和 0.8B SFT 都在 ToolShift-200 的同一批 200 条提示上各判断一次对错。
+
+结果可以整理成：
+
+| | 方法 B 正确 | 方法 B 错误 |
+|---|---:|---:|
+| **方法 A 正确** | a | b |
+| **方法 A 错误** | c | d |
+
+其中：
+
+- `b`：方法 A 正确、方法 B 错误；
+- `c`：方法 A 错误、方法 B 正确；
+- `a`、`d`：两者都正确或都错误，属于一致样本。
+
+McNemar 检验的原假设是：
+
+```
+H0: b = c
+```
+
+即两种方法在“一个对一个错”的样本上没有系统性偏向。检验只使用**不一致样本对**（discordant pairs）：`b` 和 `c`，不看 `a`、`d`。
+
+### 精确形式
+
+给定不一致样本数 `n = b + c`，在原假设下：
+
+```
+b ~ Binomial(b + c, 0.5)
+```
+
+双侧精确 p 值为：
+
+```
+p = min(1, 2 * P(X <= min(b, c)))
+X ~ Binomial(b + c, 0.5)
+```
+
+如果 `b + c = 0`，定义 `p = 1`；如果 `b = c`，两侧尾部之和可能超过 1，因此要封顶为 1。
+
+例如假设 `b = 13，c = 0`，则：
+
+```
+n = 13
+b ~ Binomial(13, 0.5)
+p = 2 * (C(13, 13) / 2^13)
+  = 2 / 8192
+  = 0.000244140625
+```
+
+约等于 `0.000244`。
+
+### 大样本近似
+
+当 `b + c` 较大时，可以使用带连续性校正的卡方近似：
+
+```
+chi2 = (|b - c| - 1)^2 / (b + c)
+p = P(Chi-Square(1) >= chi2)
+```
+
+### 与普通卡方检验的区别
+
+不要使用“独立样本卡方检验”或“两比例 z 检验”，因为 base 和 SFT 使用的是**同一批提示**，两个结果相互配对。独立样本检验会丢失配对信息，不适用于这个场景。
+
+### 报告时需要注意
+
+- 只报告成功率 `161/200` 和 `148/200`，只能得到 `b - c = 13`；
+- 无法仅凭两个边缘成功率得到 `b` 和 `c`，因此无法计算唯一的 McNemar p 值；
+- 需要逐样本预测，按提示 ID 对齐后统计 `b`、`c`；
+- 建议同时报告 `b`、`c`、p 值、成功率差异和配对置信区间；
+- 方向判断看 `b` 与 `c`：`b > c` 表示方法 A 在更多不一致样本上更好，`c > b` 表示方法 B 更好；
+- 0.8B base/SFT 在 ToolShift-200 的逐样本预测已经核对过；配对 bootstrap 与 McNemar 结果保存在 `outputs/eval/ci_08b_grpo.json`，使用原始 batch-4 预测。SFT−base 的差异为 −6.5 个百分点，95% CI [−13.0, 0.0]，p=0.072，置信区间含 0。
+
+## 13. 二项分布（Binomial）
+
+**二项分布**记为：
+
+```
+X ~ Binomial(n, p)
+```
+
+它表示：进行 `n` 次相互独立的二元试验，每次成功的概率为 `p`，`X` 是成功总次数。
+
+概率质量函数：
+
+```
+P(X = k) = C(n, k) * p^k * (1 - p)^(n - k)
+```
+
+其中：
+
+- `n`：试验次数；
+- `p`：每次成功的概率；
+- `k`：成功次数，取 `0` 到 `n`；
+- `C(n, k)`：组合数，表示从 `n` 次中选出 `k` 次成功的方式数。
+
+均值和方差：
+
+```
+E[X] = n * p
+Var(X) = n * p * (1 - p)
+```
+
+成立条件：
+
+1. 试验次数固定为 `n`；
+2. 每次只有两种结果，通常记作成功或失败；
+3. 每次试验相互独立；
+4. 每次成功的概率 `p` 相同。
+
+在 McNemar 检验中：
+
+```
+b ~ Binomial(b + c, 0.5)
+```
+
+这里的 `n = b + c` 是**不一致样本数**，不是总样本数。原假设下两类不一致样本各占一半，所以“方法 A 正确、方法 B 错误”的数量 `b` 的条件分布是 `Binomial(b + c, 0.5)`。McNemar 的精确 p 值就是基于这个二项分布计算的尾部概率。
+
+注意：`Binomial` 是分布名称；`binomial test` 则是利用二项分布做假设检验的方法，二者不要混淆。
+
+## 14. assistant-only label contract 与 mask 校验
+
+### 14.1 这里的 contract 是什么
+
+`contract` 不是法律意义上的合同，而是**数据构造与训练标签之间的接口约定**。本项目要求：
+
+1. 每条样本按消息/角色切成若干 span，每个 span 有 `role` 和 `train_on`；
+2. `train_on=true` 的 span 必须是 assistant，且其中每个 token 的 label 都不是 `IGNORE_INDEX`；
+3. `train_on=false` 的 span 不能是 assistant，且 label 必须全部是 `IGNORE_INDEX`；
+4. 每条样本至少有一个 supervised token。
+
+`scripts/check_mask.py` 就是在做这项检查；它属于**数据/标签校验**，不代表模型效果。
+
+### 14.2 `check_mask.py` 输出字段
+
+| 字段 | train | val | 含义 |
+|---|---:|---:|---|
+| `rows` | 900 | 100 | 样本条数 |
+| `assistant_spans` | 900 | 100 | `train_on=true` 的 assistant 片段数 |
+| `context_spans` | 900 | 100 | `train_on=false` 的上下文片段数（system/user/tool 等） |
+| `total_tokens` | 623,286 | 68,529 | tokenize 后所有输入 token 的总数，按当前 max sequence length 截断后统计 |
+| `supervised_tokens` | 71,780 | 7,913 | label 不为 `IGNORE_INDEX`、真正参与 loss 的 token 数 |
+| `failures` | 0 | 0 | 违反 mask contract 的数量 |
+| `passed` | true | true | 是否全部通过 |
+
+这组数字怎么读：
+
+- `assistant_spans`/`context_spans` 是**span 数，不是 token 数**；900 行对应 900 个 assistant span，说明每条样本只有一个 assistant 目标，属于单轮监督设置。
+- `total_tokens` 是每条输入序列长度求和，不是 batch padding 后的显存统计；平均每条约 692 token（train）和 685 token（val）。
+- `supervised_tokens` 平均每条约 80 个 token；train 占比约 11.5%，val 约 11.5%，说明 system/user/tool 上下文都不参与 loss。
+- `failures=0`、`passed=true` 表示没有出现 assistant span 混入 context、context 被误算 loss、assistant 被错误忽略或整条样本没有可监督 token；总 `passed` 是 train 与 val 两者的与运算。
+
+对应实现见 [scripts/check_mask.py](scripts/check_mask.py)。
+
+## 15. Qwen3.5 XML 工具调用格式
+
+本项目数据内部用 OpenAI 风格的 `tool_calls` JSON 保存，但 Qwen3.5 的 chat template 会把 assistant 的工具调用渲染成 XML，模型实际生成的目标也是 XML。
+
+一个调用示例：
+
+```xml
+<tool_call>
+<function=clinic_find_doctor>
+<parameter=specialty>
+cardiology
+</parameter>
+<parameter=clinic>
+Riverside Clinic
+</parameter>
+<parameter=available_date>
+2026-03-02
+</parameter>
+</function>
+</tool_call>
+```
+
+规则：
+
+- 每个工具调用是一个 `<tool_call>...</tool_call>` 块；
+- 工具名写成 `<function=工具名>`，不是 `<function>工具名</function>`；
+- 参数写成 `<parameter=参数名>值</parameter>`；
+- 值可以是多行；`array/object` 通常写成 JSON 字符串，布尔值写成 `true/false`；
+- 一个 assistant 回复可以包含多个并列的 `<tool_call>` 块。
+
+数据流：
+
+1. JSON 里的 assistant 消息带有 `tool_calls`；
+2. Qwen3.5 chat template / 训练目标渲染成上面的 XML；
+3. 模型生成 XML；
+4. `toolagent/schema.py` 的 `parse_generated_tool_calls()` 用正则解析 `<tool_call>` 和 `<parameter=...>`；
+5. `validate_and_coerce_call()` 再按工具 schema 做类型转换、required 校验和合法性判断。
+
+解析器代码位置：见 [toolagent/schema.py](toolagent/schema.py)；XML 渲染器见 [scripts/generate_newtool_eval.py](scripts/generate_newtool_eval.py) 的 `calls_to_xml()`；示例测试见 [tests/test_core.py](tests/test_core.py)。
+
+注意：XML 工具调用格式是“模型输出/解析协议”，assistant-only label contract 是“哪些 token 计算 loss”的训练数据约定，两者不是同一个层面的东西。
+
 ## 相关文档
 
-研究方向、真实需求评估与后续实验建议见 [RESEARCH_DIRECTION.md](RESEARCH_DIRECTION.md)。本文档只负责术语与概念解释。
+研究方向、真实需求评估与后续实验建议见内部研究方向笔记（本地保留，不进入公开仓库）。本文档只负责术语与概念解释。
+
+数据校验与 XML 解析相关代码：
+
+- [scripts/check_mask.py](scripts/check_mask.py)
+- [toolagent/schema.py](toolagent/schema.py)
+- [scripts/generate_newtool_eval.py](scripts/generate_newtool_eval.py)
+- [tests/test_core.py](tests/test_core.py)
