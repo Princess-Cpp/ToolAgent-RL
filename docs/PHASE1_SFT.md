@@ -57,6 +57,8 @@ tools: [{"type":"function","function":{name,description,parameters:{type:object,
 
 ## 4. 复现
 
+> 逐条命令和参数解释见 [EXPERIMENT_STEPS.md](EXPERIMENT_STEPS.md)。
+
 ```bash
 # 数据（原版 gated，用公开镜像）
 HF_ENDPOINT=https://hf-mirror.com \
