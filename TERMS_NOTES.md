@@ -13,6 +13,8 @@
 | z | z-score | 标准正态分位数 | 95% 双侧置信水平用 z=1.96 |
 | coverage | coverage probability | 覆盖率 | 重复抽样下，区间覆盖真实参数的比例 |
 | credible interval | credible interval | 可信区间 | 贝叶斯框架下给定数据的后验区间，解释不同于置信区间 |
+| bootstrap | bootstrap | 自助法 | 有放回重采样，估计统计量的抽样分布 |
+| paired bootstrap | paired bootstrap | 配对 bootstrap | 对同一批样本的两种结果配对重采样，估计差异的置信区间 |
 | ToolShift-200 | — | — | 本项目自建的新工具 OOD 测试集 |
 | BFCL | Berkeley Function Calling Leaderboard | 伯克利函数调用排行榜 | 公开的工具调用 benchmark |
 | UC Berkeley | University of California, Berkeley | 加州大学伯克利分校 | BFCL 的推出机构 |
@@ -225,6 +227,55 @@ xLAM 的 64% → 76% 也有类似问题：n=100，两个 95% CI 分别约为 [54
 - 区间算出来后，它要么覆盖真实值、要么不覆盖，不存在“这个具体区间有 95% 概率覆盖真实值”；
 - 95% 描述的是**区间构造方法在重复抽样下的覆盖率**；
 - “某个具体区间有 95% 概率包含真实值”是贝叶斯可信区间的语言，不是频率学派置信区间的语言。
+
+### 4.4 配对 bootstrap（paired bootstrap）
+
+`paired bootstrap` 用来估计**同一批样本上两种方法之差**的置信区间。以 0.8B base/SFT 在 ToolShift-200 为例：
+
+- 200 条 prompt；
+- 每条 prompt 同时有 `base_i` 和 `sft_i` 两个 0/1 结果；
+- 配对差定义为：
+  ```text
+  diff_i = sft_i - base_i
+  ```
+- 点估计：
+  ```text
+  (148 - 161) / 200 = -6.5pp
+  ```
+
+重采样时**不能把 base 和 SFT 分开抽**，必须抽同一条 prompt 的配对：
+
+```python
+for _ in range(10000):
+    delta = 0
+    for _ in range(200):
+        i = rng.randrange(200)       # 有放回抽一条样本
+        delta += sft[i] - base[i]    # 同时取 base 和 SFT，保留配对
+    diffs.append(100 * delta / 200)
+```
+
+步骤：
+
+1. 从 200 条 prompt 中有放回地抽取 200 条；
+2. 每次同时保留该 prompt 的 base 和 SFT 结果；
+3. 计算该次重采样的 `SFT−base` 成功率差；
+4. 重复 10,000 次，得到一个差值分布；
+5. 取 2.5% / 97.5% 分位数，得到：
+   ```text
+   SFT−base = -6.5pp
+   95% paired bootstrap CI = [-13.0pp, 0.0pp]
+   ```
+
+`seed=42` 用于固定重采样的随机数序列，使结果可复现。代码见 [scripts/analyze_08b_ci.py](scripts/analyze_08b_ci.py)。
+
+关键点：
+
+- 这是**对已有 200 条预测做计算重采样**，不是重新训练 10,000 次，也不是重新评测 10,000 个新模型；
+- 不是两个独立 Wilson 区间相减；
+- 不是把 base 和 SFT 当两组独立样本；
+- bootstrap 用来给出**差异的置信区间**；McNemar 用来给出**配对二分类检验的 p 值**，两者配合使用；
+- 本项目的结果：SFT−base = `-6.5pp`，95% CI `[-13.0, 0.0]`，McNemar `p=0.072`，因此按 0.05 水平不显著；
+- 这里的“95%”仍是区间构造方法的长期覆盖率，不是“这个具体区间有 95% 概率包含真实差异”。
 
 ## 5. ToolShift-200
 
