@@ -144,26 +144,6 @@ python scripts/evaluate.py \
 - transformers 回退 torch 实现，训练速度与显存不是最优；未安装 Qwen3.5 fast path（`flash-linear-attention` / `causal-conv1d`）。
 - 基座 Qwen3.5-4B 本身工具调用能力较强，format/legal 在 100 条 holdout 上已经饱和；SFT 的增益主要体现在完整参数 exact。100 条 holdout 样本量小，SFT 指标提升应视为初步信号。
 - xLAM 的 `tools[].parameters[].type` 存在与 default/gold 不一致的情况；严格按 declared schema 合法率会误伤正确预测，因此项目明确区分 strict/semantic exact，并在 README 中记录该数据质量问题。
+- 公开仓库不包含模型权重、原始 `outputs/`、`logs/` 与 processed data；按第 4 节重新生成数据后再运行。
 
-## 7. 踩坑与证据支撑
 
-本页把 SFT 阶段的坑分成“代码可验证”“文档有记录”“原始产物缺失”三档，避免把历史记录说成可复现证据。
-
-| 坑 / 结论 | 代码或文档支撑 | 当前证据状态 |
-|---|---|---|
-| `accelerate` 最新版要求 torch>=2.6，会破坏 torch 2.5.1 环境 | `requirements.txt` 固定 `torch==2.5.1+cu121`、`accelerate==1.15.0`、`peft==0.20.0`；本节第 2 节有记录 | 版本 pin 可查；原始安装报错日志未归档 |
-| 未安装 Qwen3.5 fast path，transformers 回退 torch 实现 | 本节第 2、6 节 | 无原始训练日志 |
-| 只监督 assistant span，前缀必须稳定 | `toolagent/data.py` 的 `tokenize_conversation()`；`scripts/check_mask.py`；`tests/test_core.py` | 代码和校验规则可运行；原始 `mask_check.json` 未归档 |
-| `logits_to_keep` 只计算被监督位置前一位的 logits | `toolagent/training.py` 的 `assistant_only_sparse_loss()` | 代码可查 |
-| LoRA 只加在 language_model，视觉塔冻结 | `toolagent/training.py` 的 `discover_lora_target_modules()`；`scripts/train_sft.py` | 代码可查；模型权重不可公开分发 |
-| xLAM 工具卡有 int/float/bool 类型噪声 | `toolagent/schema.py` 的 `_coerce_scalar()`；本文档第 5 节 | 代码与测试可查 |
-| 提前停在 checkpoint-50，日志/summary 需对齐到 50 | 本文档第 3、4、5 节；`train_log_full.jsonl` 的说明 | 原始 logs 未归档 |
-| SFT 指标与 4B 汇总结果 | 本文档第 5 节；`README.md` / `REPORT` | 原始 `outputs/eval` 未随本地归档；完整产物在共享存储/需要复跑 |
-
-**证据强度**
-
-- **强**：代码、单测、`check_mask.py` 的规则、XML parser；可以直接在 GitHub 上读。
-- **中**：本页记录、`README.md`、`REPORT` 的历史 run 记录；说明当时如何做，但不是独立复现。
-- **弱/缺失**：原始训练日志、`outputs`、`logs`、`mask_check.json`、安装日志。原容器已释放；如果共享存储里没有保留，这些只能重跑。
-
-**可复现路径**：按第 4 节重新生成 `data/processed` 和 `logs/mask_check.json`，再跑 50-step SFT 与 `merge_adapter`；数据、模型和输出目录不在公开仓库中。
