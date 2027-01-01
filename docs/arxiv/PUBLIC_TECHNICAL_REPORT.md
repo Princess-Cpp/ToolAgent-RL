@@ -8,7 +8,7 @@
 
 This report presents a reproducibility-oriented study of verifier-based
 post-training for tool-calling language models. Starting from a single-GPU
-comparison of SFT, SFT-extra, verifier-filtered self-training (RFT), DPO, and
+comparison of SFT, SFT-extra (gold-data continuation SFT), verifier-filtered self-training (RFT), DPO, and
 GRPO on public xLAM data, the study found that the public 60k xLAM file does not
 provide the `required` field described by its dataset card and uses
 Python-style type annotations (`int, optional`, `List[...]`, `Tuple[...]`,
@@ -25,8 +25,9 @@ p≈0.019). The original pre-fix 0.8B checkpoint still scores 74 under the
 corrected evaluation. However, a fresh legacy-schema retraining reaches 84.5,
 so the historical 74→86 gap cannot be attributed to the schema fix alone.
 
-At 2B, the strongest single method on all three held-out sets is SFT-extra,
-which adds gold answers for the 500 RL prompts: 83/83/90.5 on
+At 2B, the strongest single method on all three held-out sets is SFT-extra
+(gold-data continuation SFT), which adds gold answers for the 500 RL prompts:
+83/83/90.5 on
 xLAM-val/RL-val/ToolShift. RFT (81/82/90.5) and DPO (80/80/90.5) improve
 ToolShift but do not beat SFT-extra; 2B GRPO has no held-out gain (9/30 usable
 groups). At 0.8B, GRPO is seed-sensitive: its two seeds reach 89 and 80.5 on
@@ -189,10 +190,15 @@ xLAM's declared-type vs gold-type noise.
 |---|---|---|
 | base | Qwen3.5-0.8B / 2B / 4B | none |
 | SFT | base + LoRA | 900 gold xLAM conversations |
-| SFT-extra | SFT + new LoRA | gold answers for the 500 RL prompts |
+| SFT-extra (gold-data continuation) | SFT + new LoRA | gold answers for the 500 RL prompts |
 | RFT | SFT + new LoRA | G=4 samples; keep verifier-exact trajectories; fine-tune |
 | DPO | SFT + new LoRA | verifier-preference pairs; reference = SFT |
 | GRPO | SFT + new LoRA | on-policy groups; group-normalized advantage; KL(k3); PPO clip 0.2 |
+
+**SFT-extra is a project-specific data baseline, not a standard method name.**
+It denotes a second-stage SFT on the model after SFT, using the gold answers of
+the same 500 RL prompts; it is not an additional general SFT stage or an RL
+method.
 
 RFT used 814 filtered trajectories; DPO used 90 pairs. GRPO reference sharing
 uses the same SFT weights through `model.disable_adapter()`, avoiding a second
@@ -241,7 +247,7 @@ attributed to the schema fix alone.
 | method | xLAM-val | RL-val | ToolShift |
 |---|---:|---:|---:|
 | SFT | 81 | 81 | 88 |
-| SFT-extra | **83** | **83** | **90.5** |
+| SFT-extra (gold continuation) | **83** | **83** | **90.5** |
 | RFT | 81 | 82 | 90.5 |
 | DPO | 80 | 80 | 90.5 |
 | GRPO (G=8, 30 steps) | 80 | 81 | 88 |
@@ -462,5 +468,8 @@ unresolved.
 - **held-out semantic exact**: the semantic exact rate computed on the
   held-out evaluation sets (xLAM holdout, RL-val, ToolShift-200); it is not a
   new metric.
+- **SFT-extra (gold-data continuation SFT)**: a project-specific second-stage
+  SFT on the gold answers of the same 500 RL prompts; it is a data baseline,
+  not a standard RL method.
 - **usable group (GRPO)**: a prompt group with non-zero reward variance, hence
   a non-zero group-normalized advantage.

@@ -105,10 +105,14 @@ SFT reference, and PPO clipping.
 |---|---|---|
 | base | Qwen3.5-0.8B / 2B / 4B | none |
 | SFT | base + LoRA | 900 gold xLAM conversations |
-| SFT-extra | SFT + new LoRA | gold answers for the 500 RL prompts |
+| SFT-extra (gold-data continuation) | SFT + new LoRA | gold answers for the 500 RL prompts |
 | RFT | SFT + new LoRA | G=4 samples, keep verifier-exact generations, fine-tune |
 | DPO | SFT + new LoRA | verifier-preference pairs, reference = SFT |
 | GRPO | SFT + new LoRA | on-policy G-sample groups; group-normalized reward; KL + clip |
+
+**SFT-extra is a project-specific data baseline, not a standard method name.**
+It is a second-stage SFT on the model after SFT using the gold answers of the
+same 500 RL prompts; it is not extra general SFT or an RL method.
 
 Reference sharing uses the same SFT weights through `model.disable_adapter()`;
 no second 4B reference copy is loaded. Rollouts use HF generation; vLLM is not

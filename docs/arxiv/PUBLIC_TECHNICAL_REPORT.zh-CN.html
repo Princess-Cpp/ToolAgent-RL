@@ -137,10 +137,10 @@ max-width: none;
 <em>预印本风格技术报告；未经同行评审。</em></p>
 <h2 id="摘要">摘要</h2>
 <p>本报告呈现一项面向可复现性的研究：工具调用语言模型的 verifier-based
-后训练。最初的单卡对比包括 SFT、SFT-extra、verifier
-过滤的自训练（RFT）、DPO 和 GRPO，数据来自公开 xLAM。研究中发现，公开
-xLAM 60k 文件没有数据卡所说的 <code>required</code> 字段，并使用了
-Python
+后训练。最初的单卡对比包括 SFT、SFT-extra（gold-data continuation
+SFT）、verifier 过滤的自训练（RFT）、DPO 和 GRPO，数据来自公开
+xLAM。研究中发现，公开 xLAM 60k 文件没有数据卡所说的
+<code>required</code> 字段，并使用了 Python
 风格的类型注解（<code>int, optional</code>、<code>List[...]</code>、<code>Tuple[...]</code>、<code>Dict[...]</code>）。原始转换器错误解析了这些注解，并把几乎所有参数都当成可选。修复转换器后，18.33%
 的参数类型发生变化；按推断规则，25.43% 的参数变成 required；22,196 /
 26,447 个数组参数获得推断的 <code>items</code>。所有 SFT 和 RL
@@ -151,16 +151,17 @@ Python
 p≈0.019）。旧模型在修复后的评测下仍为 74，但新训练的 legacy SFT 为
 84.5、fixed SFT 为 86（消融复现为 87）；因此历史 74→86
 的差距不能只归因于 schema 修复。</p>
-<p>2B 上，三个 held-out 集都最好的单一方法是 SFT-extra，它在 500 条 RL
-prompt 的 gold 答案上继续训练：xLAM-val / RL-val / ToolShift 为 83 / 83
-/ 90.5。RFT（81 / 82 / 90.5）和 DPO（80 / 80 / 90.5）提升了
-ToolShift，但没有超过 SFT-extra；2B GRPO 没有 held-out 增益（9/30
-可用组）。0.8B 上，GRPO 对 seed 很敏感：两个 seed 的 ToolShift 分别为 89
-和 80.5，均值 84.75，低于 SFT 的 86。0.8B 上的 2×2 schema 消融把
-type/items 解析和 required 推断分开：相对于重新训练的 legacy
-基线（84.5），修复 type/items 得到 87.0（+2.5 个百分点，95% CI [0.5,
-5.0]，exact McNemar p≈0.0625）；required 推断单独为 84.5，加在
-type/items 修复上也没有变化。xLAM-val 没有相应增益（legacy 73.0，fixed
+<p>2B 上，三个 held-out 集都最好的单一方法是 SFT-extra（gold-data
+continuation SFT），它在 500 条 RL prompt 的 gold
+答案上继续训练：xLAM-val / RL-val / ToolShift 为 83 / 83 / 90.5。RFT（81
+/ 82 / 90.5）和 DPO（80 / 80 / 90.5）提升了 ToolShift，但没有超过
+SFT-extra；2B GRPO 没有 held-out 增益（9/30 可用组）。0.8B 上，GRPO 对
+seed 很敏感：两个 seed 的 ToolShift 分别为 89 和 80.5，均值 84.75，低于
+SFT 的 86。0.8B 上的 2×2 schema 消融把 type/items 解析和 required
+推断分开：相对于重新训练的 legacy 基线（84.5），修复 type/items 得到
+87.0（+2.5 个百分点，95% CI [0.5, 5.0]，exact McNemar
+p≈0.0625）；required 推断单独为 84.5，加在 type/items
+修复上也没有变化。xLAM-val 没有相应增益（legacy 73.0，fixed
 72.0）。这些结果仍与<strong>没有稳定 RL
 增益</strong>一致：在这个单轮、小规模设置中，数据基线和 schema
 审计比选择哪一种 RL
@@ -322,7 +323,7 @@ adapter（r=16，alpha=32，dropout=0.05）。Verifier 是确定性的：</p>
 <td>900 条 xLAM gold 对话</td>
 </tr>
 <tr class="odd">
-<td>SFT-extra</td>
+<td>SFT-extra（gold-data continuation）</td>
 <td>SFT + 新 LoRA</td>
 <td>500 条 RL prompt 的 gold 答案</td>
 </tr>
@@ -343,6 +344,9 @@ adapter（r=16，alpha=32，dropout=0.05）。Verifier 是确定性的：</p>
 </tr>
 </tbody>
 </table>
+<p><strong>SFT-extra 是项目内部的数据基线名称，不是标准方法名。</strong>
+它指在 SFT 模型上、用同一批 500 条 RL prompt 的 gold 答案继续做第二阶段
+SFT；不是额外多训几轮 SFT，也不是 RL 方法。</p>
 <p>RFT 使用 814 条过滤轨迹；DPO 使用 90 对。GRPO 通过
 <code>model.disable_adapter()</code> 复用同一份 SFT
 权重作为参考，避免第二份模型副本。Rollout 使用 Hugging Face 生成；未使用
@@ -421,7 +425,7 @@ fixed-schema SFT 为 86，消融中的新复现为 87；新的 legacy-schema 重
 <td style="text-align: right;">88</td>
 </tr>
 <tr class="even">
-<td>SFT-extra</td>
+<td>SFT-extra（gold continuation）</td>
 <td style="text-align: right;"><strong>83</strong></td>
 <td style="text-align: right;"><strong>83</strong></td>
 <td style="text-align: right;"><strong>90.5</strong></td>
@@ -776,6 +780,9 @@ gold 调用完全一致。</li>
 <li><strong>held-out semantic exact</strong>：在 held-out 评估集（xLAM
 holdout、RL-val、ToolShift-200）上计算的 semantic
 exact；不是新指标。</li>
+<li><strong>SFT-extra（gold-data continuation SFT）</strong>：在 SFT
+模型上，用同一批 500 条 RL prompt 的 gold 答案继续做第二阶段
+SFT；是项目内部的数据基线，不是标准 RL 方法。</li>
 <li><strong>usable group（GRPO）</strong>：reward
 方差不全为零、因而组内归一化 advantage 不为零的 prompt 组。</li>
 </ul>

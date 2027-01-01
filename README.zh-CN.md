@@ -47,10 +47,12 @@
 |---|---|---|
 | base | Qwen3.5-0.8B / 2B / 4B | 无 |
 | SFT | base + LoRA | 900 条 xLAM gold 对话 |
-| SFT-extra | SFT + 新 LoRA | 500 条 RL prompt 的 gold 答案 |
+| SFT-extra（gold-data continuation） | SFT + 新 LoRA | 500 条 RL prompt 的 gold 答案 |
 | RFT | SFT + 新 LoRA | 采样 G=4，保留 verifier-exact 生成并微调 |
 | DPO | SFT + 新 LoRA | verifier 偏好对，参考模型 = SFT |
 | GRPO | SFT + 新 LoRA | on-policy rollout；密集 verifier reward；组内归一化 advantage；KL(k3) 到 SFT；PPO clip 0.2 |
+
+**SFT-extra 是项目内部的数据基线名称，不是标准方法名。** 它指在 SFT 模型上、用同一批 500 条 RL prompt 的 gold 答案继续做第二阶段 SFT；不是额外多训几轮 SFT，也不是 RL 方法。
 
 Verifier 是确定性的：格式硬门控、合法性、工具名 F1、参数字段准确率和语义完全匹配。GRPO 通过 `model.disable_adapter()` 复用 SFT 权重作为参考，不需要第二份 4B 权重。rollout 用 HF 生成；本单卡研究不要求 vLLM。
 

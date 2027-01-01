@@ -6,11 +6,11 @@
 
 ## 摘要
 
-本报告呈现一项面向可复现性的研究：工具调用语言模型的 verifier-based 后训练。最初的单卡对比包括 SFT、SFT-extra、verifier 过滤的自训练（RFT）、DPO 和 GRPO，数据来自公开 xLAM。研究中发现，公开 xLAM 60k 文件没有数据卡所说的 `required` 字段，并使用了 Python 风格的类型注解（`int, optional`、`List[...]`、`Tuple[...]`、`Dict[...]`）。原始转换器错误解析了这些注解，并把几乎所有参数都当成可选。修复转换器后，18.33% 的参数类型发生变化；按推断规则，25.43% 的参数变成 required；22,196 / 26,447 个数组参数获得推断的 `items`。所有 SFT 和 RL 实验都重建并重跑。
+本报告呈现一项面向可复现性的研究：工具调用语言模型的 verifier-based 后训练。最初的单卡对比包括 SFT、SFT-extra（gold-data continuation SFT）、verifier 过滤的自训练（RFT）、DPO 和 GRPO，数据来自公开 xLAM。研究中发现，公开 xLAM 60k 文件没有数据卡所说的 `required` 字段，并使用了 Python 风格的类型注解（`int, optional`、`List[...]`、`Tuple[...]`、`Dict[...]`）。原始转换器错误解析了这些注解，并把几乎所有参数都当成可选。修复转换器后，18.33% 的参数类型发生变化；按推断规则，25.43% 的参数变成 required；22,196 / 26,447 个数组参数获得推断的 `items`。所有 SFT 和 RL 实验都重建并重跑。
 
 在修复后的协议下，SFT 在三个规模上都提升了 ToolShift-200：0.8B 从 80.5 到 86，2B 从 80 到 88，4B 从 84 到 90.5（语义完全匹配）。0.8B 上，SFT−base 的配对差异为 +5.5 个百分点（95% CI [1.5, 10.0]，McNemar p≈0.019）。旧模型在修复后的评测下仍为 74，但新训练的 legacy SFT 为 84.5、fixed SFT 为 86（消融复现为 87）；因此历史 74→86 的差距不能只归因于 schema 修复。
 
-2B 上，三个 held-out 集都最好的单一方法是 SFT-extra，它在 500 条 RL prompt 的 gold 答案上继续训练：xLAM-val / RL-val / ToolShift 为 83 / 83 / 90.5。RFT（81 / 82 / 90.5）和 DPO（80 / 80 / 90.5）提升了 ToolShift，但没有超过 SFT-extra；2B GRPO 没有 held-out 增益（9/30 可用组）。0.8B 上，GRPO 对 seed 很敏感：两个 seed 的 ToolShift 分别为 89 和 80.5，均值 84.75，低于 SFT 的 86。0.8B 上的 2×2 schema 消融把 type/items 解析和 required 推断分开：相对于重新训练的 legacy 基线（84.5），修复 type/items 得到 87.0（+2.5 个百分点，95% CI [0.5, 5.0]，exact McNemar p≈0.0625）；required 推断单独为 84.5，加在 type/items 修复上也没有变化。xLAM-val 没有相应增益（legacy 73.0，fixed 72.0）。这些结果仍与**没有稳定 RL 增益**一致：在这个单轮、小规模设置中，数据基线和 schema 审计比选择哪一种 RL 方法更重要。本报告记录了修复后的数字、pre-fix/corrected 对照、组件消融以及限制；它不是方法论文，也不声称 RL 能普遍提升工具调用。
+2B 上，三个 held-out 集都最好的单一方法是 SFT-extra（gold-data continuation SFT），它在 500 条 RL prompt 的 gold 答案上继续训练：xLAM-val / RL-val / ToolShift 为 83 / 83 / 90.5。RFT（81 / 82 / 90.5）和 DPO（80 / 80 / 90.5）提升了 ToolShift，但没有超过 SFT-extra；2B GRPO 没有 held-out 增益（9/30 可用组）。0.8B 上，GRPO 对 seed 很敏感：两个 seed 的 ToolShift 分别为 89 和 80.5，均值 84.75，低于 SFT 的 86。0.8B 上的 2×2 schema 消融把 type/items 解析和 required 推断分开：相对于重新训练的 legacy 基线（84.5），修复 type/items 得到 87.0（+2.5 个百分点，95% CI [0.5, 5.0]，exact McNemar p≈0.0625）；required 推断单独为 84.5，加在 type/items 修复上也没有变化。xLAM-val 没有相应增益（legacy 73.0，fixed 72.0）。这些结果仍与**没有稳定 RL 增益**一致：在这个单轮、小规模设置中，数据基线和 schema 审计比选择哪一种 RL 方法更重要。本报告记录了修复后的数字、pre-fix/corrected 对照、组件消融以及限制；它不是方法论文，也不声称 RL 能普遍提升工具调用。
 
 **关键词：** 工具调用；verifier-based RL；GRPO；DPO；数据质量；schema 审计；可复现性；无稳定 RL 增益
 
@@ -90,10 +90,12 @@ reward = 0.10*legal + 0.20*name_f1 + 0.50*arg_field_acc + 0.20*semantic_exact
 |---|---|---|
 | base | Qwen3.5-0.8B / 2B / 4B | 无 |
 | SFT | base + LoRA | 900 条 xLAM gold 对话 |
-| SFT-extra | SFT + 新 LoRA | 500 条 RL prompt 的 gold 答案 |
+| SFT-extra（gold-data continuation） | SFT + 新 LoRA | 500 条 RL prompt 的 gold 答案 |
 | RFT | SFT + 新 LoRA | G=4 采样；保留 verifier-exact 轨迹；微调 |
 | DPO | SFT + 新 LoRA | verifier 偏好对；参考 = SFT |
 | GRPO | SFT + 新 LoRA | on-policy 组；组内归一化 advantage；KL(k3)；PPO clip 0.2 |
+
+**SFT-extra 是项目内部的数据基线名称，不是标准方法名。** 它指在 SFT 模型上、用同一批 500 条 RL prompt 的 gold 答案继续做第二阶段 SFT；不是额外多训几轮 SFT，也不是 RL 方法。
 
 RFT 使用 814 条过滤轨迹；DPO 使用 90 对。GRPO 通过 `model.disable_adapter()` 复用同一份 SFT 权重作为参考，避免第二份模型副本。Rollout 使用 Hugging Face 生成；未使用 vLLM。
 
@@ -122,7 +124,7 @@ SFT 在三个规模上都提升了 ToolShift。0.8B SFT−base 的 ToolShift 配
 | 方法 | xLAM-val | RL-val | ToolShift |
 |---|---:|---:|---:|
 | SFT | 81 | 81 | 88 |
-| SFT-extra | **83** | **83** | **90.5** |
+| SFT-extra（gold continuation） | **83** | **83** | **90.5** |
 | RFT | 81 | 82 | 90.5 |
 | DPO | 80 | 80 | 90.5 |
 | GRPO（G=8，30 步） | 80 | 81 | 88 |
@@ -249,4 +251,5 @@ pre-fix 数字只用于解释修订，不能与修复后结果混用。
 - **strict exact**：预测调用是否与声明的 schema-typed gold 调用完全一致。
 - **semantic exact**：按 gold/API 类型归一化后，预测调用是否匹配；用于处理 xLAM 的声明类型与 gold 类型噪声。这是既有的 `tool_call_exact_semantic` 指标，不是新指标。
 - **held-out semantic exact**：在 held-out 评估集（xLAM holdout、RL-val、ToolShift-200）上计算的 semantic exact；不是新指标。
+- **SFT-extra（gold-data continuation SFT）**：在 SFT 模型上，用同一批 500 条 RL prompt 的 gold 答案继续做第二阶段 SFT；是项目内部的数据基线，不是标准 RL 方法。
 - **usable group（GRPO）**：reward 方差不全为零、因而组内归一化 advantage 不为零的 prompt 组。

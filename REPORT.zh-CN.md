@@ -61,10 +61,12 @@
 |---|---|---|
 | base | Qwen3.5-0.8B / 2B / 4B | 无 |
 | SFT | base + LoRA | 900 条 xLAM gold 对话 |
-| SFT-extra | SFT + 新 LoRA | 500 条 RL prompt 的 gold 答案 |
+| SFT-extra（gold-data continuation） | SFT + 新 LoRA | 500 条 RL prompt 的 gold 答案 |
 | RFT | SFT + 新 LoRA | G=4 采样，保留 verifier-exact 生成并微调 |
 | DPO | SFT + 新 LoRA | verifier 偏好对，参考 = SFT |
 | GRPO | SFT + 新 LoRA | on-policy G 样本组；组内归一化 reward；KL + clip |
+
+**SFT-extra 是项目内部的数据基线名称，不是标准方法名。** 它指在 SFT 模型上、用同一批 500 条 RL prompt 的 gold 答案继续做第二阶段 SFT；不是额外多训几轮 SFT，也不是 RL 方法。
 
 参考模型通过 `model.disable_adapter()` 复用同一份 SFT 权重，不需要第二份 4B 参考模型。rollout 使用 HF 生成；本单卡研究不需要 vLLM。
 

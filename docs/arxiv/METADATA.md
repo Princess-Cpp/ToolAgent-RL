@@ -20,7 +20,7 @@ Verifier-Based Post-Training of Tool-Calling LLMs}
 
 ## Abstract
 
-Use [`ABSTRACT.txt`](ABSTRACT.txt) verbatim. It is 1,398 characters and 215
+Use [`ABSTRACT.txt`](ABSTRACT.txt) verbatim. It is 1,427 characters and 218
 words, under the usual arXiv abstract limit.
 
 ## Comments field

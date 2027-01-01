@@ -7,7 +7,7 @@ It is a **technical report / preprint**, not a peer-reviewed paper.
 
 | file | purpose |
 |---|---|
-| `ABSTRACT.txt` | plain-text abstract, 1,398 chars / 215 words |
+| `ABSTRACT.txt` | plain-text abstract, 1,427 chars / 218 words |
 | `METADATA.md` | title, comments, keywords, categories, license, submission notes |
 | `AUTHOR_INFO.md` | author block and LaTeX author snippet |
 | `PUBLIC_TECHNICAL_REPORT.pdf` | path-sanitized public PDF (8 pages) |
