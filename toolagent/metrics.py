@@ -19,8 +19,8 @@ def _values_semantically_equal(predicted: Any, gold: Any) -> bool:
     """Compare arguments after coercing to the gold/API type.
 
     xLAM's generated tool cards have noisy type declarations (for example, an
-    integer field whose default is a float, or a string field whose gold value
-    is a bool).  The strict schema-typed comparison remains in
+    integer field whose default is boolean, or a ``str, optional`` field whose
+    gold value is a bool).  The strict schema-typed comparison remains in
     ``tool_call_exact_rate``; this semantic comparison is reported separately.
     """
     if isinstance(gold, bool):

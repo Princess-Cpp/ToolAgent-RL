@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang xml:lang>
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Schema 审计与数据基线：工具调用语言模型 verifier-based
+后训练的负结果</title>
+  <style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+width: 0.8em;
+margin: 0 0.8em 0.2em -1.6em;
+vertical-align: middle;
+}
+.display.math{display: block; text-align: center; margin: 0.5rem auto;}
+</style>
+  <style type="text/css">@page {
+size: A4;
+margin: 15mm 16mm 17mm 16mm;
+}
+html {
+font-size: 10.2pt;
+}
+body {
+font-family: "Times New Roman", "SimSun", "Songti SC", serif;
+line-height: 1.5;
+color: #111;
+margin: 0 auto;
+max-width: 178mm;
+}
+h1 {
+font-size: 18pt;
+line-height: 1.25;
+text-align: center;
+margin: 0 0 7pt 0;
+font-weight: 700;
+}
+h1 + p {
+text-align: center;
+font-size: 9.2pt;
+margin-top: 0;
+margin-bottom: 15pt;
+}
+h2 {
+font-size: 13pt;
+margin-top: 16pt;
+margin-bottom: 5pt;
+border-bottom: 0.6pt solid #9a9a9a;
+padding-bottom: 2pt;
+break-after: avoid;
+}
+h3 {
+font-size: 11pt;
+margin-top: 11pt;
+margin-bottom: 3pt;
+break-after: avoid;
+}
+p {
+margin: 0 0 5pt 0;
+text-align: justify;
+}
+ul, ol {
+margin: 2pt 0 6pt 0;
+padding-left: 20pt;
+}
+li {
+margin-bottom: 2.2pt;
+}
+table {
+border-collapse: collapse;
+width: 100%;
+margin: 5pt 0 8pt 0;
+font-size: 8.4pt;
+break-inside: avoid;
+}
+th, td {
+border: 0.45pt solid #777;
+padding: 3pt 4pt;
+vertical-align: top;
+text-align: left;
+}
+th {
+background: #eeeeee;
+font-weight: 700;
+}
+tr:nth-child(even) td {
+background: #fafafa;
+}
+code {
+font-family: "Consolas", "Courier New", monospace;
+font-size: 8.6pt;
+background: #f4f4f4;
+padding: 0.3pt 2pt;
+}
+pre {
+font-family: "Consolas", "Courier New", monospace;
+font-size: 8.2pt;
+background: #f7f7f7;
+border: 0.4pt solid #d0d0d0;
+padding: 5pt 6pt;
+white-space: pre-wrap;
+break-inside: avoid;
+}
+blockquote {
+margin: 5pt 0 7pt 0;
+padding: 3pt 8pt;
+border-left: 2pt solid #aaa;
+color: #222;
+}
+a {
+color: #123f7a;
+text-decoration: none;
+word-break: break-all;
+}
+@media print {
+body {
+max-width: none;
+}
+}
+</style>
+  <!--[if lt IE 9]>
+    <script src="//cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv-printshiv.min.js"></script>
+  <![endif]-->
+</head>
+<body>
+<h1 id="schema-审计与数据基线工具调用语言模型-verifier-based-后训练的负结果">Schema
+审计与数据基线：工具调用语言模型 verifier-based 后训练的负结果</h1>
+<p><strong>技术报告 · 2027-01-01</strong><br />
+<strong>胡雪艳，复旦大学，上海，中国</strong><br />
+<em>预印本风格技术报告；未经同行评审。</em></p>
+<h2 id="摘要">摘要</h2>
+<p>本报告呈现一项面向可复现性的研究：工具调用语言模型的 verifier-based
+后训练。最初的单卡对比包括 SFT、SFT-extra、verifier
+过滤的自训练（RFT）、DPO 和 GRPO，数据来自公开 xLAM。研究中发现，公开
+xLAM 60k 文件没有数据卡所说的 <code>required</code> 字段，并使用了
+Python
+风格的类型注解（<code>int, optional</code>、<code>List[...]</code>、<code>Tuple[...]</code>、<code>Dict[...]</code>）。原始转换器错误解析了这些注解，并把几乎所有参数都当成可选。修复转换器后，18.33%
+的参数类型发生变化；按推断规则，25.43% 的参数变成 required；22,196 /
+26,447 个数组参数获得推断的 <code>items</code>。所有 SFT 和 RL
+实验都重建并重跑。</p>
+<p>在修复后的协议下，SFT 在三个规模上都提升了 ToolShift-200：0.8B 从
+80.5 到 86，2B 从 80 到 88，4B 从 84 到 90.5（语义完全匹配）。0.8B
+上，SFT−base 的配对差异为 +5.5 个百分点（95% CI [1.5, 10.0]，McNemar
+p≈0.019）。旧结论“0.8B SFT
+导致负迁移”（80.5→74，p≈0.072）被撤回：旧模型在修复后的评测下仍为
+74，而新训练的 0.8B SFT 为 86。</p>
+<p>2B 上，三个 held-out 集都最好的单一方法是 SFT-extra，它在 500 条 RL
+prompt 的 gold 答案上继续训练：xLAM-val / RL-val / ToolShift 为 83 / 83
+/ 90.5。RFT（81 / 82 / 90.5）和 DPO（80 / 80 / 90.5）提升了
+ToolShift，但没有超过 SFT-extra；2B GRPO 没有 held-out 增益（9/30
+可用组）。0.8B 上，GRPO 对 seed 很敏感：两个 seed 的 ToolShift 分别为 89
+和 80.5，均值 84.75，低于 SFT 的 86。这些结果被解释为一个 <strong>RL
+负结果</strong>：在这个单轮、小规模设置中，数据基线和 schema
+审计比选择哪一种 RL
+方法更重要。本报告记录了修复后的数字、pre-fix/corrected
+对照以及限制；它不是方法论文，也不声称 RL 能普遍提升工具调用。</p>
+<p><strong>关键词：</strong> 工具调用；verifier-based
+RL；GRPO；DPO；数据质量；schema 审计；可复现性；负结果</p>
+<h2 id="1-引言">1. 引言</h2>
+<p>工具调用语言模型必须选择函数、填写有类型的参数，有时还要发出多个调用。BFCL
+和 τ-bench 等公开评测显示了工具选择、参数完整性和状态维护方面的失败
+[1,2]。一个自然的问题是：SFT 之后的后训练能否改善这些行为。使用确定性
+verifier 时，工具调用提供了廉价 reward；这把工具调用放进了更广泛的
+verifier-based 或 RLVR 风格后训练家族。</p>
+<p>本技术报告<strong>不</strong>引入新的 RL
+算法；它问一个更窄、更偏工程的问题：</p>
+<blockquote>
+<p>在强 SFT 基线之后，RFT、DPO、GRPO 是否可靠地改善 held-out
+工具调用行为？一个声称的 OOD 效应是否对数据转换管线稳健？</p>
+</blockquote>
+<p>最初的运行产生了一个醒目的规模相关结果：SFT 在 2B 和 4B 上提升了
+ToolShift-200，但在 0.8B
+上看起来下降了（80.5→74）。这本来可以是一个“小模型负迁移”的可发表故事。在提交之前，对
+xLAM 工具 schema
+转换进行了审计。检查发现，原始管线没有正确解析公开数据的非标准类型注解，把几乎所有参数都推断为可选，并且遗漏了数组
+<code>items</code>。修复转换器并重跑后，0.8B 的负迁移结果消失：SFT
+在三个规模上都提升了 ToolShift。</p>
+<p>本报告有三项贡献：</p>
+<ol type="1">
+<li><strong>一个带来具体后果的 schema 审计发现。</strong> 转换器影响了
+18.33% 的参数类型和 25.43% 的 required 标记，改变了 prompt 和
+verifier，并推翻了一个核心实证结论。</li>
+<li><strong>一个修复后的受控对比。</strong> 本报告给出 0.8B/2B/4B 的 SFT
+配对统计、包含 SFT-extra/RFT/DPO/GRPO 的 2B 方法网格，以及 0.8B GRPO
+的两个 seed。</li>
+<li><strong>一个有边界的负结果。</strong> 在修复后的数据上，gold 数据的
+SFT-extra 是 2B 最强基线；2B GRPO 没有 held-out 增益；0.8B GRPO 对 seed
+敏感。本报告不声称 RL 无用，也不声称 SFT 普遍更好。</li>
+</ol>
+<h2 id="2-相关工作">2. 相关工作</h2>
+<p><strong>工具调用基准与数据。</strong> BFCL 和 τ-bench
+评估函数选择、参数填写和带状态的交互 [1,2]。APIGen 生成了 xLAM
+风格的可验证函数调用数据 [3]。xLAM 数据集以 CC-BY-4.0
+公开发布，但其元数据不符合严格的 JSON-Schema 表示：类型是 Python
+风格字符串，且公开文件不含 <code>required</code>。</p>
+<p><strong>偏好和 verifier 后训练。</strong> DPO
+用偏好对优化策略，不显式学习 reward model [4]；PPO 使用 clipped
+on-policy 更新 [5]；GRPO 用组内归一化 reward 基线替代学习到的 value
+function [6]。确定性 verifier 已成为推理和工具使用 RL
+的常见奖励来源，但数据和 reward 管线可能主导测得的效应。</p>
+<p><strong>负结果与可复现性。</strong>
+只有协议可审计时，负结果才有信息量。这里的贡献不只是报告若干方法没有提升；还包括指出早期“负迁移”结论来自数据转换
+bug，并记录修复后的协议及其剩余限制。</p>
+<h2 id="3-数据与-schema-审计">3. 数据与 schema 审计</h2>
+<h3 id="31-公开-xlam-文件">3.1 公开 xLAM 文件</h3>
+<p>本研究使用官方 <code>Salesforce/xlam-function-calling-60k</code>
+文件（96,116,570 字节；SHA256
+<code>4ef5c6f0dc552f2231f93f5853a9ef431e9e806d7aa514d0f6b615606ce576c6</code>），也可从
+<code>lockon/xlam-function-calling-60k</code> 镜像获取。文件包含 60,000
+条样本；每条包含 query、工具定义和 answers。</p>
+<p>公开文件没有 <code>required</code> 字段。类型是字符串，例如
+<code>int, optional</code>、<code>List[int]</code>、<code>Tuple[float, float]</code>、<code>Dict[str, Any]</code>。这些不是直接合法的
+JSON Schema。修复后的转换器：</p>
+<ul>
+<li>去掉 <code>optional</code>/default 限定词；</li>
+<li>把 Python 注解映射为 JSON Schema 类型；</li>
+<li>为数组推断 <code>items</code>，为对象推断
+<code>additionalProperties</code>；</li>
+<li>当显式 <code>required</code> 缺失、无 default 且限定词不是 optional
+时，推断 <code>required</code>。</li>
+</ul>
+<p>最后一条规则是<strong>启发式</strong>，不是恢复出的 ground-truth
+标签。这是修复后结果的核心局限。</p>
+<h3 id="32-量化影响">3.2 量化影响</h3>
+<table>
+<thead>
+<tr class="header">
+<th>项目</th>
+<th style="text-align: right;">对修复后数据的影响</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>转换后类型变化的参数</td>
+<td style="text-align: right;">66,430 / 362,482（18.33%）</td>
+</tr>
+<tr class="even">
+<td>按推断规则变成 <code>required</code> 的参数</td>
+<td style="text-align: right;">92,168 / 362,482（25.43%）</td>
+</tr>
+<tr class="odd">
+<td>获得推断 <code>items</code> 的数组参数</td>
+<td style="text-align: right;">22,196 / 26,447</td>
+</tr>
+<tr class="even">
+<td>SFT train 总 token</td>
+<td style="text-align: right;">623,286 → 629,737</td>
+</tr>
+<tr class="odd">
+<td>SFT val 总 token</td>
+<td style="text-align: right;">68,529 → 69,353</td>
+</tr>
+<tr class="even">
+<td>SFT 被监督 token，train / val</td>
+<td style="text-align: right;">71,780 / 7,913（不变）</td>
+</tr>
+</tbody>
+</table>
+<p>被监督 token 数不变很重要：assistant 目标没有变；改变的是展示给模型的
+schema，以及 legality/reward 使用的 schema。没有改写 xLAM 的答案。</p>
+<h3 id="33-数据划分">3.3 数据划分</h3>
+<ul>
+<li><strong>SFT</strong>：900 train / 100 validation；assistant-only
+mask。</li>
+<li><strong>RL prompt</strong>：500 条（seed 43），与 1,000 条 SFT raw
+id 不相交。</li>
+<li><strong>RL-val</strong>：100 条（seed 44），与 SFT 和 500 条 RL
+prompt 均不相交。</li>
+<li><strong>ToolShift-200</strong>：200 条 held-out 提示，覆盖 5
+个领域的 20 个新 API（160 条单调用，40 条双调用；每条 6
+个候选工具）。从未用于训练。</li>
+</ul>
+<p>修复后的划分和旧的 pre-fix
+产物都保留在私有存储中用于审计。公开仓库包含数据生成脚本和
+manifest，但不包含完整 processed 数据。</p>
+<h2 id="4-方法">4. 方法</h2>
+<p>全部实验使用 Qwen3.5 基座 0.8B、2B、4B 和 LoRA
+adapter（r=16，alpha=32，dropout=0.05）。Verifier 是确定性的：</p>
+<pre class="text"><code>reward = 0.10*legal + 0.20*name_f1 + 0.50*arg_field_acc + 0.20*semantic_exact</code></pre>
+<p>格式是硬门控。strict schema-typed exact 和 semantic exact
+分开报告；semantic exact 会归一化到 gold/API 类型，以规避 xLAM
+的声明类型与 gold 类型噪声。</p>
+<table>
+<thead>
+<tr class="header">
+<th>方法</th>
+<th>初始化</th>
+<th>训练信号</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>base</td>
+<td>Qwen3.5-0.8B / 2B / 4B</td>
+<td>无</td>
+</tr>
+<tr class="even">
+<td>SFT</td>
+<td>base + LoRA</td>
+<td>900 条 xLAM gold 对话</td>
+</tr>
+<tr class="odd">
+<td>SFT-extra</td>
+<td>SFT + 新 LoRA</td>
+<td>500 条 RL prompt 的 gold 答案</td>
+</tr>
+<tr class="even">
+<td>RFT</td>
+<td>SFT + 新 LoRA</td>
+<td>G=4 采样；保留 verifier-exact 轨迹；微调</td>
+</tr>
+<tr class="odd">
+<td>DPO</td>
+<td>SFT + 新 LoRA</td>
+<td>verifier 偏好对；参考 = SFT</td>
+</tr>
+<tr class="even">
+<td>GRPO</td>
+<td>SFT + 新 LoRA</td>
+<td>on-policy 组；组内归一化 advantage；KL(k3)；PPO clip 0.2</td>
+</tr>
+</tbody>
+</table>
+<p>RFT 使用 814 条过滤轨迹；DPO 使用 90 对。GRPO 通过
+<code>model.disable_adapter()</code> 复用同一份 SFT
+权重作为参考，避免第二份模型副本。Rollout 使用 Hugging Face 生成；未使用
+vLLM。</p>
+<p><strong>预算。</strong> SFT：0.8B/4B 50 步，2B 100
+步。SFT-extra/RFT：50 步。DPO：20 步。GRPO：2B 为 G=8、30 步；0.8B 为
+G=16、50 步，seed 42 和 43。全部训练和评测使用单卡 24GB。</p>
+<h2 id="5-评测协议">5. 评测协议</h2>
+<p>Greedy decoding，<code>max_new_tokens=256</code>，修复后的运行 batch
+size 4。semantic exact 是主指标；同时报告 format、legality、tool-name
+exact/F1、参数字段准确率、组内 reward 方差和可用组比例。</p>
+<p>配对比较使用 10,000 次 prompt id bootstrap（seed 42）和 exact
+McNemar。单比例区间使用 Wilson。主要比较基于同一批 prompt
+id；两个独立二项分布区间不作为配对检验。</p>
+<h2 id="6-结果">6. 结果</h2>
+<h3 id="61-三个规模的-sft">6.1 三个规模的 SFT</h3>
+<table>
+<thead>
+<tr class="header">
+<th>模型</th>
+<th style="text-align: right;">base xLAM-val</th>
+<th style="text-align: right;">SFT xLAM-val</th>
+<th style="text-align: right;">base ToolShift</th>
+<th style="text-align: right;">SFT ToolShift</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>0.8B</td>
+<td style="text-align: right;">68</td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">80.5</td>
+<td style="text-align: right;"><strong>86</strong></td>
+</tr>
+<tr class="even">
+<td>2B</td>
+<td style="text-align: right;">77</td>
+<td style="text-align: right;">81</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">88</td>
+</tr>
+<tr class="odd">
+<td>4B</td>
+<td style="text-align: right;">78</td>
+<td style="text-align: right;">84</td>
+<td style="text-align: right;">84</td>
+<td style="text-align: right;">90.5</td>
+</tr>
+</tbody>
+</table>
+<p>SFT 在三个规模上都提升了 ToolShift。0.8B SFT−base 的 ToolShift
+配对差异为 <strong>+5.5 个百分点</strong>，95% CI <strong>[1.5,
+10.0]</strong>，McNemar <strong>p≈0.019</strong>。旧 0.8B SFT checkpoint
+在修复后的 schema 和 ToolShift 数据上重新评测仍为 74；新训练的 0.8B SFT
+为 86。因此该变化是重新训练效应，不是仅仅重新打分。</p>
+<h3 id="62-2b-后训练网格">6.2 2B 后训练网格</h3>
+<table>
+<thead>
+<tr class="header">
+<th>方法</th>
+<th style="text-align: right;">xLAM-val</th>
+<th style="text-align: right;">RL-val</th>
+<th style="text-align: right;">ToolShift</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>SFT</td>
+<td style="text-align: right;">81</td>
+<td style="text-align: right;">81</td>
+<td style="text-align: right;">88</td>
+</tr>
+<tr class="even">
+<td>SFT-extra</td>
+<td style="text-align: right;"><strong>83</strong></td>
+<td style="text-align: right;"><strong>83</strong></td>
+<td style="text-align: right;"><strong>90.5</strong></td>
+</tr>
+<tr class="odd">
+<td>RFT</td>
+<td style="text-align: right;">81</td>
+<td style="text-align: right;">82</td>
+<td style="text-align: right;">90.5</td>
+</tr>
+<tr class="even">
+<td>DPO</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">90.5</td>
+</tr>
+<tr class="odd">
+<td>GRPO（G=8，30 步）</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">81</td>
+<td style="text-align: right;">88</td>
+</tr>
+</tbody>
+</table>
+<p>SFT-extra 是 2B 上三个 held-out 集都最强的单一方法。RFT 和 DPO 相比
+SFT 提升了 ToolShift，但没有超过 SFT-extra；两者的 xLAM 略降。2B GRPO 有
+9/30 可用组，没有 held-out 增益。这些观察与数据基线解释一致：当 RL
+prompt 的 gold 答案可得时，把这些数据作为监督数据比从采样 reward
+中学习更强。</p>
+<h3 id="63-08b-grposeed-敏感性">6.3 0.8B GRPO：seed 敏感性</h3>
+<table>
+<thead>
+<tr class="header">
+<th>0.8B（语义完全匹配）</th>
+<th style="text-align: right;">xLAM-val</th>
+<th style="text-align: right;">RL-val</th>
+<th style="text-align: right;">ToolShift</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>base</td>
+<td style="text-align: right;">68</td>
+<td style="text-align: right;">71</td>
+<td style="text-align: right;">80.5</td>
+</tr>
+<tr class="even">
+<td>SFT</td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">75</td>
+<td style="text-align: right;">86</td>
+</tr>
+<tr class="odd">
+<td>GRPO seed 42（G=16，50 步）</td>
+<td style="text-align: right;">68</td>
+<td style="text-align: right;">75</td>
+<td style="text-align: right;">89</td>
+</tr>
+<tr class="even">
+<td>GRPO seed 43（G=16，50 步）</td>
+<td style="text-align: right;">71</td>
+<td style="text-align: right;">75</td>
+<td style="text-align: right;">80.5</td>
+</tr>
+<tr class="odd">
+<td>GRPO 均值</td>
+<td style="text-align: right;">69.5</td>
+<td style="text-align: right;">75</td>
+<td style="text-align: right;">84.75</td>
+</tr>
+</tbody>
+</table>
+<p>ToolShift 配对比较：</p>
+<table>
+<thead>
+<tr class="header">
+<th>比较</th>
+<th style="text-align: right;">差异</th>
+<th style="text-align: right;">95% CI</th>
+<th style="text-align: right;">p</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>seed42 − SFT</td>
+<td style="text-align: right;">+3.0pp</td>
+<td style="text-align: right;">[1.0, 5.5]</td>
+<td style="text-align: right;">0.031</td>
+</tr>
+<tr class="even">
+<td>seed43 − SFT</td>
+<td style="text-align: right;">−5.5pp</td>
+<td style="text-align: right;">[−10.5, −0.5]</td>
+<td style="text-align: right;">0.052</td>
+</tr>
+<tr class="odd">
+<td>seed42 − base</td>
+<td style="text-align: right;">+8.5pp</td>
+<td style="text-align: right;">[5.0, 12.5]</td>
+<td style="text-align: right;">1.5e-5</td>
+</tr>
+<tr class="even">
+<td>seed43 − base</td>
+<td style="text-align: right;">0.0pp</td>
+<td style="text-align: right;">[−6.5, 6.5]</td>
+<td style="text-align: right;">1.0</td>
+</tr>
+</tbody>
+</table>
+<p>两个 seed 差异明显。均值在 ToolShift 上低于 SFT，RL-val/xLAM
+也没有超过 SFT。组统计为 16/50（32%）和 22/50（44%）可用组，平均 reward
+0.8722 和 0.8666。</p>
+<h2 id="7-分析">7. 分析</h2>
+<h3 id="71-旧的负迁移发现是-schema-人为产物">7.1 旧的负迁移发现是 schema
+人为产物</h3>
+<p>pre-fix 报告声称 SFT 在 0.8B 降低了 ToolShift，而 2B/4B
+提升。在修复后的转换器下，SFT 在三个规模上都提升 ToolShift。旧 0.8B SFT
+checkpoint 在修复后的评测下仍为 74；新 0.8B SFT 为
+86。旧规模反转结论因此撤回。</p>
+<p>这是本报告的核心方法学教训：一个转换器 bug 改变了 18.33% 的参数类型和
+25.43% 的 required
+标记，足以反转一个头条结果。一个负迁移判断应当同时给出
+schema/数据审计和旧模型对照。</p>
+<h3 id="72-数据基线很强">7.2 数据基线很强</h3>
+<p>2B 上，SFT-extra 在三个 held-out 集上都优于所有 RL 方法。如果同一批
+prompt 的 gold 答案可用，把它们作为监督数据比采样 reward
+更强。这并不证明 RL 普遍无用，但设置了一个 RL 必须超过的高基线。</p>
+<h3 id="73-为什么本报告不声称稳定-rl-增益">7.3 为什么本报告不声称稳定 RL
+增益</h3>
+<ul>
+<li>2B GRPO 只有 9/30 可用组，没有 held-out 增益。</li>
+<li>RFT/DPO 提升了 ToolShift，但没有超过 SFT-extra；xLAM
+持平或下降。</li>
+<li>0.8B GRPO 依赖 seed（ToolShift 89 对 80.5）；两个 seed 均值低于
+SFT。</li>
+<li>2B 和 0.8B 的
+G、步数、模型规模和硬件不同；数据不支持干净的规模因果结论。</li>
+<li>修复后的协议仍使用启发式 required 推断，且没有把 type 解析、items 和
+required 推断分开的组件消融。</li>
+</ul>
+<h2 id="8-局限">8. 局限</h2>
+<ol type="1">
+<li><strong>没有执行级验证。</strong> Verifier 检查 schema
+和参数匹配，不检查真实工具执行或最终状态；没有多轮
+observation、工具失败或过程奖励。</li>
+<li><strong>证据基础小。</strong> 100/200 条评测 prompt、500 条 RL
+prompt、小模型。2B 方法网格是单 seed；4B 没有 RL；只有 0.8B GRPO 有两个
+seed。</li>
+<li><strong>RL 预算不匹配。</strong> 2B GRPO 为 G=8/30 步，0.8B 为
+G=16/50 步；SFT/DPO/RFT 步数也不同。这不是干净的 compute-matched
+对比。</li>
+<li><strong>启发式 required 推断。</strong> 官方 xLAM 文件没有
+ground-truth required
+字段。这里使用的规则是协议选择；没有组件消融，因此不能把 74→86
+单独归因于 required 推断。</li>
+<li><strong>单一数据集。</strong> ToolShift 是合成的；只用了
+xLAM。不能排除污染。</li>
+<li><strong>没有 learned reward model 基线。</strong> 这是确定性
+verifier 研究，不是 verifier 与 learned RM 的对比。</li>
+<li><strong>Artefact 范围。</strong> 公开仓库包含代码、文档和小型
+ToolShift
+划分；完整数据、权重和日志在私有存储。完整独立复现需要访问这些产物。</li>
+</ol>
+<h2 id="9-复现与产物">9. 复现与产物</h2>
+<ul>
+<li>公开代码：<a href="https://github.com/Princess-Cpp/ToolAgent-RL">https://github.com/Princess-Cpp/ToolAgent-RL</a></li>
+<li>公开仓库包含数据生成脚本、manifest 和单元测试。</li>
+<li>完整 processed
+划分、adapter、checkpoint、日志和修复后评测输出在私有存储中，可供评审向作者索取；本公开版不包含它们。</li>
+<li>旧 pre-fix 产物保留在私有存储中用于审计。</li>
+<li>本公开版有意省略本地文件系统和私有 artifact 路径。</li>
+</ul>
+<h2 id="10-结论">10. 结论</h2>
+<p>本报告记录了一次修复后的工具调用语言模型 verifier-based
+后训练对比，以及一个负结果：正确修复 xLAM schema 后，SFT
+在三个规模上都提升了 ToolShift，SFT-extra 是 2B 最强基线，2B GRPO 没有
+held-out 增益，0.8B GRPO 对 seed 敏感。最重要的教训是方法学的：一个
+schema 转换 bug 可以推翻一个头条结论，而 gold 数据基线可能强于正在比较的
+RL 方法。因此本工作定位为技术报告和审计，而不是“RL
+提升工具调用”的证据。</p>
+<h2 id="参考文献">参考文献</h2>
+<ol type="1">
+<li>Patil et al. The Berkeley Function Calling Leaderboard (BFCL): From
+Tool Use to Agentic Evaluation of Large Language Models. ICML 2025.</li>
+<li>Yao et al. τ-bench: A Benchmark for Tool-Agent-User Interaction in
+Real-World Domains. 2024.</li>
+<li>Liu et al. APIGen: Automated Pipeline for Generating Verifiable and
+Diverse Function-Calling Datasets. arXiv:2406.18518, 2024.</li>
+<li>Rafailov et al. Direct Preference Optimization: Your Language Model
+is Secretly a Reward Model. NeurIPS 2023.</li>
+<li>Schulman et al. Proximal Policy Optimization Algorithms.
+arXiv:1707.06347, 2017.</li>
+<li>Shao et al. DeepSeekMath: Pushing the Limits of Mathematical
+Reasoning in Open Language Models. 2024.</li>
+<li>Qwen Team. Qwen3.5 model cards (Qwen3.5-0.8B/2B/4B).</li>
+</ol>
+<h2 id="附录-apre-fix-与修复后结果">附录 A：pre-fix 与修复后结果</h2>
+<p>pre-fix 数字只用于解释修订，不能与修复后结果混用。</p>
+<table>
+<thead>
+<tr class="header">
+<th>指标</th>
+<th style="text-align: right;">pre-fix</th>
+<th style="text-align: right;">修复后</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>0.8B base xLAM-val</td>
+<td style="text-align: right;">64</td>
+<td style="text-align: right;">68</td>
+</tr>
+<tr class="even">
+<td>0.8B SFT xLAM-val</td>
+<td style="text-align: right;">76</td>
+<td style="text-align: right;">72</td>
+</tr>
+<tr class="odd">
+<td>0.8B SFT RL-val</td>
+<td style="text-align: right;">77</td>
+<td style="text-align: right;">75</td>
+</tr>
+<tr class="even">
+<td>0.8B SFT ToolShift</td>
+<td style="text-align: right;">74</td>
+<td style="text-align: right;"><strong>86</strong></td>
+</tr>
+<tr class="odd">
+<td>0.8B GRPO seed42 / seed43 ToolShift</td>
+<td style="text-align: right;">82.5 / 78.5</td>
+<td style="text-align: right;"><strong>89 / 80.5</strong></td>
+</tr>
+<tr class="even">
+<td>2B base / SFT xLAM-val</td>
+<td style="text-align: right;">74 / 83</td>
+<td style="text-align: right;">77 / 81</td>
+</tr>
+<tr class="odd">
+<td>4B base / SFT xLAM-val</td>
+<td style="text-align: right;">75 / 85</td>
+<td style="text-align: right;">78 / 84</td>
+</tr>
+<tr class="even">
+<td>0.8B / 2B / 4B base ToolShift</td>
+<td style="text-align: right;">80.5 / 80 / 84</td>
+<td style="text-align: right;">80.5 / 80 / 84</td>
+</tr>
+<tr class="odd">
+<td>2B / 4B SFT ToolShift</td>
+<td style="text-align: right;">88 / 90.5</td>
+<td style="text-align: right;">88 / 90.5</td>
+</tr>
+</tbody>
+</table>
+<p>修复后的 0.8B SFT−base ToolShift 比较为 +5.5 个百分点，95% CI [1.5,
+10.0]，McNemar p≈0.019。旧的“80.5→74、CI 含 0、p=0.072”结论撤回。</p>
+<p><strong>旧模型对照。</strong> 旧 0.8B SFT checkpoint 在修复后的
+ToolShift 数据和 schema 下重新评测，仍为 74%。新训练的 0.8B SFT 为
+86%。因此 74→86 的变化来自重新训练，而不是仅重新打分。</p>
+<p><strong>归因限制。</strong> 当前重跑没有包含将 type
+解析、<code>items</code> 和 required 推断分开的消融。特别是，74→86
+不能单独归因于 required 推断。原始 query/tool/answer 标签和被监督 token
+数没有改变。</p>
+<h2 id="附录-b指标定义">附录 B：指标定义</h2>
+<ul>
+<li><strong>format</strong>：assistant 是否输出可解析的 tool-call
+XML。</li>
+<li><strong>legal</strong>：每个预测调用是否符合 schema 和 required
+字段。</li>
+<li><strong>tool-name exact / F1</strong>：预测工具名是否匹配 gold
+调用。</li>
+<li><strong>strict exact</strong>：预测调用是否与声明的 schema-typed
+gold 调用完全一致。</li>
+<li><strong>semantic exact</strong>：按 gold/API
+类型归一化后，预测调用是否匹配；用于处理 xLAM 的声明类型与 gold
+类型噪声。</li>
+<li><strong>usable group（GRPO）</strong>：reward
+方差不全为零、因而组内归一化 advantage 不为零的 prompt 组。</li>
+</ul>
+</body>
+</html>

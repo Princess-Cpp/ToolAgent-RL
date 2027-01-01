@@ -96,11 +96,11 @@ python scripts/check_mask.py \
 
 ```text
 train: 900 rows, assistant_spans=900, context_spans=900,
-       total_tokens=623,286, supervised_tokens=71,780,
+       total_tokens=629,737, supervised_tokens=71,780,
        failures=0, passed=true
 
 val:   100 rows, assistant_spans=100, context_spans=100,
-       total_tokens=68,529, supervised_tokens=7,913,
+       total_tokens=69,353, supervised_tokens=7,913,
        failures=0, passed=true
 ```
 

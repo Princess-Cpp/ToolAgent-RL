@@ -1,103 +1,131 @@
 # ToolAgent-RL
 
-> 本文档为 [README.md](README.md) 的中文译本。
+**可验证奖励下的工具调用后训练：SFT、RFT、DPO、GRPO 的单卡受控对比。**
 
-**面向工具调用 LLM 的可验证奖励后训练：受控单 GPU 预算下的 SFT、RFT、DPO 与 GRPO。**
+> **修订说明（2027-01-01）：** 本仓库的结果已在修复 xLAM 工具 schema 转换器（类型解析、required 推断、数组 `items`）后重新生成。旧结果和旧结论已被取代。最重要的变化是：SFT 在三个规模上都提升了 ToolShift（包括 0.8B）；旧的“0.8B SFT 在新工具上下降”来自有问题的转换器。修复前后审计表、旧模型对照和归因局限见 [`REPORT.zh-CN.md`](REPORT.zh-CN.md) 的**附录 A**。
 
-本项目是两阶段项目 **ToolAgent-SFT → ToolAgent-RL** 的 Phase 2；Phase 1 报告见 [docs/PHASE1_SFT.md](docs/PHASE1_SFT.md)，其代码已包含在本仓库中，SFT baseline 在所有对照中复用。Phase 1 表明，在强基座上，格式/合法性指标会饱和，因此真正有趣的问题不是“能否微调”，而是**后训练何时能胜过强 SFT 基线，以及增益来自哪里？**
+这是两阶段项目的 Phase 2；Phase 1 是 `ToolAgent-SFT`（报告：
+[`docs/PHASE1_SFT.md`](docs/PHASE1_SFT.md)）。Phase 1 代码已包含在本仓库，SFT baseline 在每组对比中复用。
 
-> 第一次看？先读 [`docs/READING_GUIDE.md`](docs/READING_GUIDE.md)，里面是 10/30/90 分钟的阅读路线。
+> 新读者可以从 [`docs/READING_GUIDE.md`](docs/READING_GUIDE.md) 开始；重跑细节见 [`docs/RERUN_STATUS.md`](docs/RERUN_STATUS.md)。
+
+## 修复后变化
+
+官方 60k xLAM 文件并没有数据卡里描述的 `required` 字段。修复后的转换器现在会：
+
+- 解析 `int, optional`、`List[int]`、`Tuple[float, float]`、`Dict[str, Any]` 等注解；
+- 推断数组 `items` 和对象 `additionalProperties`；
+- 在显式字段缺失时，根据是否存在 `default`/`optional` 推断 `required`（与常见上游兼容实现一致）。
+
+对 60k 原始数据的统计：
+
+| 项目 | 数量 | 比例 |
+|---|---:|---:|
+| 类型转换发生变化的参数 | 66,430 / 362,482 | 18.33% |
+| 变为 `required` 的参数 | 92,168 / 362,482 | 25.43% |
+| 获得推断 `items` 的数组参数 | 22,196 / 26,447 | — |
+
+所有训练、reward 和评测都已使用修复后的数据重跑；旧 `outputs/` 仍保存在私有存储中作为审计材料，不用于下面的数字。
 
 ## 研究问题
 
-1. 在 SFT 之后，在策略 RL（GRPO）能否提升工具调用准确率，还是验证器过滤的自训练基线（RFT）就足够？
-2. 答案是否取决于基座模型规模（Qwen3.5-0.8B/2B/4B）、数据分布或 GRPO 组内奖励方差？
-3. 在 xLAM 分布内留出集上的收益，能否迁移到一个由全新工具 schema 构成的留出集？这些工具 schema 在训练中从未出现过。
+1. SFT 之后，在线 RL（GRPO）能否提升工具调用准确率，还是 verifier 过滤的自训练（RFT）已经足够？
+2. 答案是否取决于基座规模（0.8B/2B/4B）、数据分布或 GRPO 组内奖励方差？
+3. xLAM 同分布验证集上的收益是否能迁移到训练中从未出现过的新工具 schema（ToolShift-200）？
 
 ## 数据
 
-- **xLAM 公开镜像**（`lockon/xlam-function-calling-60k`，CC-BY-4.0，引用 APIGen arXiv:2406.18518）：
-  - SFT：900 条训练 / 100 条验证，token 长度 350/657/1174/1978（最小值/中位数/P95/最大值），仅助手回复掩码检查通过。
-  - **RL 提示划分**：500 条提示，使用 seed 43 生成，排除全部 1,000 个 SFT 原始 ID（900 条训练 + 100 条验证）。最大提示长度 1,912；其中 259/500 为多调用。该划分与 SFT 不重叠；RFT/DPO/GRPO 在这些提示上训练。
-  - **RL-val**：100 条提示，使用 seed 44 生成，排除 SFT 训练/验证集和 500 条 RL 提示；其中 53/100 为多调用。这是后训练方法的留出检查集。
-- **ToolShift-200**：200 条留出提示，覆盖 5 个领域（`clinic_`、`fleet_`、`ledger_`、`cloud_`、`campus_`）的 20 个新 API；每条提示暴露 6 个工具；包含 160 条单调用和 40 条双调用样例。这些提示从未用于训练。生成器：`scripts/generate_newtool_eval.py`。
+- **xLAM 公开镜像**（`lockon/xlam-function-calling-60k`，CC-BY-4.0，引用 APIGen arXiv:2406.18518），用修复后的转换器重新处理：
+  - SFT：900 train / 100 val；总 token 629,737 / 69,353；被监督 token 71,780 / 7,913；mask 校验通过。
+  - **RL prompt**：500 条（seed 43），与 1,000 条 SFT raw id 不相交。
+  - **RL-val**：100 条（seed 44），与 SFT 和 RL prompt 均不相交。
+- **ToolShift-200**：5 个领域、20 个新 API、200 条提示；每条暴露 6 个工具；160 条单调用 + 40 条双调用；不参与训练。
 
-## 方法（单张 24GB GPU；3090/4090）
+## 方法（单卡 24GB；3090/4090）
 
 | 方法 | 初始化 | 训练信号 |
 |---|---|---|
 | base | Qwen3.5-0.8B / 2B / 4B | 无 |
-| SFT | 基座 + LoRA | 900 条 xLAM 金标准对话 |
-| SFT-extra | SFT + 新 LoRA | 500 条 RL 提示的金标准答案 |
-| RFT / 自训练 | SFT + 新 LoRA | 采样 G=4，保留验证器判定完全正确的生成，然后微调 |
-| DPO | SFT + 新 LoRA | 验证器偏好对（G=4 样本中的 chosen 与 rejected）；参考模型 = SFT |
-| GRPO | SFT + 新 LoRA | 在策略 rollout（G=4 探测；2B 使用 G=8/30 步；0.8B 使用 G=16/50 步，seed 42/43）；稠密验证器奖励；组归一化优势；KL(k3) 到 SFT；PPO 裁剪 0.2 |
+| SFT | base + LoRA | 900 条 xLAM gold 对话 |
+| SFT-extra | SFT + 新 LoRA | 500 条 RL prompt 的 gold 答案 |
+| RFT | SFT + 新 LoRA | 采样 G=4，保留 verifier-exact 生成并微调 |
+| DPO | SFT + 新 LoRA | verifier 偏好对，参考模型 = SFT |
+| GRPO | SFT + 新 LoRA | on-policy rollout；密集 verifier reward；组内归一化 advantage；KL(k3) 到 SFT；PPO clip 0.2 |
 
-验证器是确定性的：格式作为硬性门槛，评分包含合法性、工具名 F1、参数字段准确率和语义完全匹配。GRPO 通过调用 `model.disable_adapter()` 使用与参考模型相同的 SFT 权重，因此不需要第二份 4B 副本。rollout 使用 HuggingFace 生成；本研究有意不要求 vLLM，以保持单 GPU 实验的简洁。
+Verifier 是确定性的：格式硬门控、合法性、工具名 F1、参数字段准确率和语义完全匹配。GRPO 通过 `model.disable_adapter()` 复用 SFT 权重作为参考，不需要第二份 4B 权重。rollout 用 HF 生成；本单卡研究不要求 vLLM。
 
-## 评估
+## 评测
 
-- **RL-val**：来自 RL 提示分布的 100 条留出提示。
-- **xLAM 验证集**：100 条分布内提示。
-- **ToolShift-200**：200 条新工具提示。
-- 采用贪心解码，生成 256 个新 token；报告格式/合法/工具名/语义完全匹配、参数字段准确率、组奖励方差和可用组率。
-- 保存的适配器通过 `scripts/evaluate.py --adapter ...` 评测；不需要为每种方法合并模型（只需合并 SFT 基座）。
+- **xLAM-val**：100 条同分布提示；
+- **RL-val**：100 条 RL 分布留出提示；
+- **ToolShift-200**：200 条未见工具提示；
+- greedy decoding、256 新 token；修复后统一 batch size 4；
+- 指标：格式、合法性、tool-name exact/F1、strict/semantic exact、参数字段准确率、组内 reward 方差、可用组比例。
 
 ## 结果
 
 ### 规模与 SFT（语义完全匹配）
 
-| 模型 | 基座 xLAM | SFT xLAM | 基座 ToolShift | SFT ToolShift |
+| 模型 | base xLAM-val | SFT xLAM-val | base ToolShift | SFT ToolShift |
 |---|---:|---:|---:|---:|
-| 0.8B | 64 | 76 | 80.5 | **74** |
-| 2B | 74 | 83 | 80 | 88 |
-| 4B | 75 | 85 | 84 | 90.5 |
+| 0.8B | 68 | 72 | 80.5 | **86** |
+| 2B | 77 | 81 | 80 | 88 |
+| 4B | 78 | 84 | 84 | 90.5 |
 
-SFT 在所有规模上都提高了分布内指标，但在未见工具上的效果在点估计上具有**规模依赖性**：2B/4B 在 ToolShift 上提升，而 0.8B 下降（80.5 → 74；95% CI 含 0，p=0.072）。0.8B 的 SFT 在 checkpoint-50 处停止（50 步），以释放 GPU；4B SFT 也使用 50 步，2B 为 100 步。
+SFT 在**三个规模上都提升了 ToolShift**。0.8B 上，SFT−base 的 ToolShift 配对差异为 **+5.5pp，95% CI [1.5, 10.0]，McNemar p≈0.019**。旧 0.8B SFT 模型在修复后评测下仍是 74，新 0.8B SFT 是 86，因此这是重新训练带来的变化，不是单纯换评测口径。
 
-### 2B 后训练方法网格（留出集语义完全匹配）
+### 2B 后训练方法网格（语义完全匹配）
 
-| 方法 | RL-val | xLAM 验证集 | ToolShift |
+| 方法 | xLAM-val | RL-val | ToolShift |
 |---|---:|---:|---:|
-| SFT | 81 | 83 | 88 |
-| SFT-extra（RL 提示金标准答案） | 81 | 80 | 90.5 |
-| RFT（验证器过滤的自训练） | **87** | 81 | 88 |
-| DPO（验证器偏好） | 81 | 82 | 90 |
-| GRPO（G=8，30 步） | 81 | 81 | 88 |
+| SFT | 81 | 81 | 88 |
+| SFT-extra（RL prompt 的 gold 答案） | **83** | **83** | **90.5** |
+| RFT | 81 | 82 | 90.5 |
+| DPO | 80 | 80 | 90.5 |
+| GRPO（G=8，30 步） | 80 | 81 | 88 |
 
-- RFT 提升了留出的 RL 分布（81 → 87），但未提升 OOD；SFT-extra 没有复现这一收益，暗示这更可能是自训练/过滤效应，而非单纯的额外监督。
-- DPO 与 SFT-extra 提升了 ToolShift（88 → 90/90.5），但略微降低了 xLAM；没有方法在三个评估上全面占优。
-- 2B GRPO 在 G=4 时可用组占 21.6%，G=8 时为 26.7%（8/30 步）；KL 约为 1e-5，未产生可测量的留出集收益。
-- 在 RL 提示划分上，2B SFT 的语义完全匹配率为 76.5%、pass@4 为 83.8%、平均 reward 为 0.9036；格式/合法性分别为 99.25%/99.1%。
+- **SFT-extra 是 2B 上三个 held-out 评测都最强的单一方法。**
+- RFT/DPO 相比 SFT 提升了 ToolShift，但没有超过 SFT-extra，且 xLAM 略降。
+- 2B GRPO 没有 held-out 增益（9/30 可用组；mean reward 0.8904）。
+- RFT 使用 814 条过滤轨迹；DPO 使用 90 对。
 
-### 0.8B 后训练：GRPO 相对 SFT 的 OOD 修复，但 seed 方差明显
+### 0.8B 后训练：SFT 很强，GRPO 依赖 seed
 
-| 0.8B（语义完全匹配） | RL-val | xLAM 验证集 | ToolShift |
+| 0.8B（语义完全匹配） | RL-val | xLAM-val | ToolShift |
 |---|---:|---:|---:|
-| base | 64 | 64 | 80.5 |
-| SFT | 77 | 76 | 74 |
-| GRPO seed 42（G=16，50 步） | 77 | 77 | **82.5** |
-| GRPO seed 43（G=16，50 步） | 79 | 78 | 78.5 |
-| GRPO 均值 | 78 | 77.5 | **80.5** |
+| base | 71 | 68 | 80.5 |
+| SFT | 75 | 72 | **86** |
+| GRPO seed 42（G=16，50 步） | 75 | 68 | 89 |
+| GRPO seed 43（G=16，50 步） | 75 | 71 | 80.5 |
+| GRPO 均值 | 75 | 69.5 | 84.75 |
 
-SFT 的 OOD 下降只是点估计（80.5→74；95% CI 含 0，McNemar p=0.072）。两个 G=16 seed 都高于 SFT：seed 42 +8.5pp（[3.0, 14.0]，p=0.0046），seed 43 +4.5pp（[1.0, 8.5]，p=0.035）；两 seed 均值 80.5 只回到 base。RL-val（77/79）和 xLAM（77/78）差异较小，CI 含 0。seed 42：19/50 可用组（38%）、平均 reward 0.8504、KL 约 2.9e-4、4090 上约 13.5 分钟；seed 43：26/50（52%）、平均 reward 0.8352、KL 约 1.3e-4、3090 上约 17.3 分钟。两者均 G=16、50 步。
+- seed 42 相对 SFT：**+3.0pp**，95% CI [1.0, 5.5]，p≈0.031；相对 base：**+8.5pp**，p≈1.5e-5。
+- seed 43 相对 SFT：**−5.5pp**，95% CI [−10.5, −0.5]，p≈0.052；相对 base：0.0pp，p=1。
+- 两个 seed 均值在 ToolShift 上低于 SFT（84.75 对 86），RL-val/xLAM 也没有超过 SFT；可用组分别为 16/50 和 22/50。
 
-评测 batch 说明：0.8B ToolShift 的 base/SFT 预测使用 batch 4，GRPO 使用 batch 8；一次误操作的 batch-8 base 重跑使 base 从 80.5 变为 81.5（2/200），CI 使用原始 batch-4 预测。
+## 主要结论
 
-## 输出
+1. **修复转换器后，0.8B 上不再有 SFT 的 OOD 负迁移。** 旧“规模反转”结论撤回；SFT 在 0.8B/2B/4B 上都提升 ToolShift。
+2. **SFT-extra 是 2B 最强基线**；RFT/DPO 在部分 OOD 指标上有效，但没有超过它。
+3. **RL 不能稳定替代 SFT/数据。** 2B GRPO 没有 held-out 收益；0.8B GRPO 高度依赖 seed（ToolShift 89 对 80.5），均值低于 SFT。
+4. **没有单一 RL 方法稳定占优。** 修正后的表述是：SFT-extra 在 2B 上占优，RL 的收益依赖方法和 seed，不能概括成“RL 优于 SFT”。
 
-- `REPORT.md` / `REPORT.zh-CN.md`：研究问题、相关工作、方法、实验设置、结果/消融和局限性。
-- `README.md` / `README.zh-CN.md`：项目概览与命令。
-- `docs/PHASE1_SFT.md`：Phase 1（ToolAgent-SFT）报告；Phase 1 的代码和 SFT baseline 结果包含在本仓库。
-- `outputs/eval/` 的指标、预测和逐样本记录保留在私有共享存储；本仓库包含报告以及 `data/processed/` 下的小型 ToolShift 划分。
-- 大型 adapter、checkpoint、完整训练日志和 outputs 不提交，保留在 `/root/shared-nvme/ToolAgent-RL`。
-- 个人面试笔记和内部研究方向笔记不进入公开仓库。
+## 产物
 
-## 局限性
+- `REPORT.zh-CN.md`：修正后的中文报告。
+- `docs/TECHNICAL_REPORT.md` / `docs/TECHNICAL_REPORT.pdf`：独立技术报告（arXiv 风格），定位为 schema 审计 + verifier-based post-training 的负结果与数据基线研究；附录含 pre-fix/corrected 对照。
+- `docs/arxiv/`：arXiv 提交外层材料（摘要、metadata、comments、分类建议、作者信息板式、去本地路径的公开版 PDF）。
+- `docs/PHASE1_SFT.md`：更新后的 Phase 1 SFT 报告。
+- `docs/RERUN_STATUS.md`：重跑与证据记录。
+- `docs/EXPERIMENT_STEPS.md`：逐命令 SFT 指南。
+- 新产物：`data/fixed/`、`outputs/fixed_*`、`outputs/fixed_eval/`（私有共享存储）。
+- 旧 `data/processed/` 和 `outputs/` 保留作审计，不用于当前数字。
+- 大模型权重、adapter、checkpoint 和原始日志不进入公开仓库。
 
-- 2B 方法网格和 4B 基本使用一个随机种子；0.8B GRPO 有 seed 42/43 两个种子，但其他方法没有多种子 CI。
-- 仅单轮工具调用；没有真实工具执行，也没有多轮信用分配。
-- xLAM 是合成且公开的数据；Qwen3.5 可能见过相关的公开函数调用数据。ToolShift-200 是一种缓解措施，但不能证明没有数据污染。
-- 使用 0.8B/2B/4B 小规模模型和有限的步数预算：2B SFT 100 步，0.8B/4B SFT 50 步，SFT-extra/RFT 50 步，DPO 20 步（95 对），2B GRPO 30 步（G=8），0.8B GRPO 50 步（G=16，seed 42/43）。seed42 使用 4090、seed43 使用 3090；方法网格是一个初步的受控比较，而不是计算量/硬件对齐后的最终答案。
-- batch 敏感度：0.8B ToolShift 的 base/SFT 预测用 batch 4，GRPO 用 batch 8；一次误操作的 batch-8 base 重跑使 base 从 80.5 变为 81.5（2/200）；CI 使用原始 batch-4 预测。
-- RL-val 有 100 条提示，用于留出检查，而不是排行榜。
+## 局限
+
+- 2B 方法网格和 4B 单 seed；0.8B GRPO 有两个 seed，但其他方法没有多 seed CI；
+- 单轮工具调用，无真实工具执行、无多轮 credit assignment；
+- xLAM 是公开合成数据，Qwen3.5 可能见过相关公开数据；ToolShift-200 是缓解措施，不是污染证明；
+- 0.8B/2B/4B 规模较小；SFT 预算不同（0.8B/4B 50 步，2B 100 步）；
+- 修复后的结果依赖转换器；旧报告和旧简历数字不能与新数字混用。

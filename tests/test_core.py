@@ -26,7 +26,7 @@ def _xlam_item() -> dict:
                     "description": "Get the weather.",
                     "parameters": {
                         "city": {"type": "str", "description": "City", "required": True},
-                        "days": {"type": "int", "description": "Forecast days"},
+                        "days": {"type": "int", "description": "Forecast days", "required": False},
                     },
                 }
             ]
@@ -47,6 +47,87 @@ def test_xlam_conversion_builds_openai_schema_and_assistant_call() -> None:
     assert call["name"] == "get_weather"
     assert call["arguments"] == {"city": "Paris", "days": 3}
     assert row["gold_calls"] == [{"name": "get_weather", "arguments": {"city": "Paris", "days": 3}}]
+
+
+def test_xlam_annotation_variants_are_normalized() -> None:
+    tools = convert_tools(
+        [
+            {
+                "name": "annotations",
+                "description": "Type annotation variants.",
+                "parameters": {
+                    "i": {"type": "int, optional"},
+                    "b": {"type": "bool, optional"},
+                    "f": {"type": "float, optional, default=1.5"},
+                    "s": {"type": "str, optional, default 'x'"},
+                    "li": {"type": "List[int]"},
+                    "lli": {"type": "List[List[int]]"},
+                    "luf": {"type": "List[Union[int, float]]"},
+                    "ltp": {"type": "List[Tuple[float, float]]"},
+                    "t": {"type": "Tuple[float, float]"},
+                    "d": {"type": "Dict"},
+                    "d2": {"type": "Dict[str, int]"},
+                    "st": {"type": "set"},
+                    "cb": {"type": "Callable[[float], float]"},
+                },
+            }
+        ]
+    )
+    props = tools_by_name(tools)["annotations"]["parameters"]["properties"]
+    assert props["i"]["type"] == "integer"
+    assert props["b"]["type"] == "boolean"
+    assert props["f"]["type"] == "number"
+    assert props["s"]["type"] == "string"
+    assert props["li"] == {
+        "type": "array",
+        "items": {"type": "integer"},
+        "description": "",
+    }
+    assert props["lli"]["items"] == {
+        "type": "array",
+        "items": {"type": "integer"},
+    }
+    assert props["luf"]["items"] == {"type": "number"}
+    assert props["ltp"]["items"] == {
+        "type": "array",
+        "items": {"type": "number"},
+        "minItems": 2,
+        "maxItems": 2,
+    }
+    assert props["t"]["items"] == {"type": "number"}
+    assert props["d"]["type"] == "object"
+    assert props["d2"]["type"] == "object"
+    assert props["d2"]["additionalProperties"] == {"type": "integer"}
+    assert props["st"]["type"] == "array"
+    assert props["st"]["uniqueItems"] is True
+    assert props["cb"]["type"] == "string"
+
+
+def test_xlam_required_is_inferred_when_released_data_has_no_required_key() -> None:
+    tools = convert_tools(
+        [
+            {
+                "name": "requiredness",
+                "description": "Requiredness inference.",
+                "parameters": {
+                    "req": {"type": "int", "description": "Required"},
+                    "opt": {"type": "int, optional", "description": "Optional annotation"},
+                    "defaulted": {"type": "int", "default": 0, "description": "Has default"},
+                    "inline_default": {
+                        "type": "str, default='x'",
+                        "description": "Inline default annotation",
+                    },
+                    "explicit_false": {
+                        "type": "int",
+                        "required": False,
+                        "description": "Explicitly optional",
+                    },
+                },
+            }
+        ]
+    )
+    required = tools_by_name(tools)["requiredness"]["parameters"]["required"]
+    assert set(required) == {"req"}
 
 
 def test_xlam_conversion_rejects_unknown_answer_tool() -> None:

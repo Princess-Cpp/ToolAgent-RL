@@ -1,0 +1,387 @@
+# Schema Audits and Data Baselines: A Negative Result for Verifier-Based Post-Training of Tool-Calling LLMs
+
+**Technical Report · 2027-01-01**  
+**Xueyan Hu, Fudan University, Shanghai, China**  
+*Preprint-style technical report; not peer reviewed.*
+
+## Abstract
+
+This report presents a reproducibility-oriented study of verifier-based
+post-training for tool-calling language models. Starting from a single-GPU
+comparison of SFT, SFT-extra, verifier-filtered self-training (RFT), DPO, and
+GRPO on public xLAM data, the study found that the public 60k xLAM file does not
+provide the `required` field described by its dataset card and uses
+Python-style type annotations (`int, optional`, `List[...]`, `Tuple[...]`,
+`Dict[...]`). The project's original converter mis-parsed these annotations
+and treated almost all parameters as optional. Fixing the converter changed
+18.33% of converted parameter types, made 25.43% of parameters required under
+an inference rule, and supplied inferred `items` for 22,196 of 26,447 array
+parameters. All SFT and RL experiments were rebuilt and rerun.
+
+Under the corrected protocol, SFT improves the held-out ToolShift-200 set at
+all three scales: 0.8B 80.5→86, 2B 80→88, and 4B 84→90.5 (semantic exact). On
+0.8B, the paired SFT−base difference is +5.5pp (95% CI [1.5, 10.0], McNemar
+p≈0.019). The old claim that SFT causes negative transfer at 0.8B (80.5→74,
+p≈0.072) is withdrawn: the old model still scores 74 under the corrected
+evaluation, while the newly trained 0.8B SFT scores 86.
+
+At 2B, the strongest single method on all three held-out sets is SFT-extra,
+which adds gold answers for the 500 RL prompts: 83/83/90.5 on
+xLAM-val/RL-val/ToolShift. RFT (81/82/90.5) and DPO (80/80/90.5) improve
+ToolShift but do not beat SFT-extra; 2B GRPO has no held-out gain (9/30 usable
+groups). At 0.8B, GRPO is seed-sensitive: its two seeds reach 89 and 80.5 on
+ToolShift, with mean 84.75 below SFT's 86. These results are interpreted as a
+**negative result for RL**: in this small, single-turn regime, gold-data
+baselines and a schema audit matter more than the choice among RL methods.
+The report documents the corrected numbers, the pre-fix/corrected audit, and
+the limitations that prevent a stronger claim. It is not a method paper and
+does not claim that RL improves tool calling in general.
+
+**Keywords:** tool calling, verifier-based RL, GRPO, DPO, data quality,
+schema auditing, reproducibility, negative results
+
+## 1. Introduction
+
+Tool-calling language models must select a function, fill typed arguments,
+and sometimes issue multiple calls. Public benchmarks such as BFCL and
+τ-bench expose failures in tool choice, argument completeness, and state
+maintenance [1,2]. A natural question is whether post-training beyond SFT can
+improve these behaviors. With a deterministic verifier, tool calls provide a
+cheap reward signal; this places tool calling in the broader family of
+verifier-based or RLVR-style post-training.
+
+This technical report does **not** introduce a new RL algorithm. It asks a
+narrower and more operational question:
+
+> After a strong SFT baseline, do RFT, DPO, and GRPO reliably improve held-out
+> tool-calling behavior, and is a claimed OOD effect robust to the data
+> conversion pipeline?
+
+The initial run produced a striking scale-dependent result: SFT improved
+ToolShift-200 at 2B and 4B but appeared to reduce it at 0.8B (80.5→74). That
+would have been a publishable “negative transfer at small scale” story.
+Before submission, the xLAM tool-schema conversion was audited. The check
+revealed that the original pipeline did not correctly parse the public
+dataset's non-standard type annotations, inferred almost all parameters as
+optional, and omitted array `items`. After correcting the converter and
+rerunning the experiments, the 0.8B negative-transfer result disappeared:
+SFT improved ToolShift at all three scales.
+
+The report has three contributions:
+
+1. **A schema-audit finding with a concrete consequence.** The converter
+   affected 18.33% of parameter types and 25.43% of required flags, changed the
+   prompt and the verifier, and overturned a central empirical conclusion.
+2. **A corrected controlled comparison.** This report provides paired
+   statistics for SFT at 0.8B/2B/4B, a 2B grid including
+   SFT-extra/RFT/DPO/GRPO, and two seeds of 0.8B GRPO.
+3. **A negative result, stated carefully.** With corrected data, gold-data
+   SFT-extra is the strongest 2B baseline; 2B GRPO has no held-out gain; 0.8B
+   GRPO is seed-sensitive. This report does not claim that RL is useless or
+   that SFT is universally better.
+
+## 2. Related work
+
+**Tool-calling benchmarks and data.** BFCL and τ-bench evaluate function
+selection, argument filling, and stateful interaction [1,2]. APIGen generated
+the xLAM-style verifiable function-calling data [3]. The xLAM dataset is
+publicly distributed under CC-BY-4.0, but its metadata does not match a
+strict JSON-Schema representation: types are Python-like strings and
+`required` is absent in the public file.
+
+**Post-training with preferences and verifiers.** DPO optimizes a policy from
+preference pairs without an explicit reward model [4]; PPO uses clipped
+on-policy updates [5]; GRPO replaces a learned value function with
+group-normalised reward baselines [6]. Deterministic verifiers have become a
+common reward source for reasoning and tool-use RL, but the data and reward
+plumbing can dominate the measured effect.
+
+**Negative results and reproducibility.** A negative result is informative
+only when the protocol is auditable. The contribution here is not merely to
+report that several methods did not improve; it is to show that an earlier
+“negative-transfer” conclusion was caused by a data-conversion bug and to
+document the corrected protocol and its remaining limits.
+
+## 3. Data and schema audit
+
+### 3.1 The public xLAM file
+
+This study used the official `Salesforce/xlam-function-calling-60k` file (96,116,570
+bytes; SHA256
+`4ef5c6f0dc552f2231f93f5853a9ef431e9e806d7aa514d0f6b615606ce576c6`), also
+available from the `lockon/xlam-function-calling-60k` mirror. It contains
+60,000 samples. Each sample has query, tool definitions, and answers.
+
+The public file does not contain a `required` field. Types appear as strings
+such as `int, optional`, `List[int]`, `Tuple[float, float]`, and
+`Dict[str, Any]`. These are not directly valid JSON Schema. The fixed
+converter:
+
+- strips `optional`/default qualifiers;
+- maps Python annotations to JSON Schema types;
+- infers `items` for arrays and `additionalProperties` for objects;
+- infers `required` when the explicit field is absent, no default exists, and
+  the qualifier is not optional.
+
+The last rule is a **heuristic**, not a recovered ground-truth label. This is a
+central limitation of the corrected results.
+
+### 3.2 Quantified effect
+
+| item | effect on fixed data |
+|---|---:|
+| parameters whose converted type changed | 66,430 / 362,482 (18.33%) |
+| parameters becoming `required` under the inference rule | 92,168 / 362,482 (25.43%) |
+| array parameters receiving inferred `items` | 22,196 / 26,447 |
+| SFT total tokens, train | 623,286 → 629,737 |
+| SFT total tokens, val | 68,529 → 69,353 |
+| SFT supervised tokens, train / val | 71,780 / 7,913 (unchanged) |
+
+The unchanged supervised-token count is important: the assistant targets did
+not change. The schema shown to the model and used by legality/reward did
+change. No xLAM answers were rewritten.
+
+### 3.3 Splits
+
+- **SFT**: 900 train / 100 validation; assistant-only masking.
+- **RL prompts**: 500 prompts (seed 43), disjoint from the 1,000 SFT raw ids.
+- **RL-val**: 100 prompts (seed 44), disjoint from SFT and the 500 RL prompts.
+- **ToolShift-200**: 200 held-out prompts over 20 new APIs in five domains
+  (160 single-call, 40 two-call; six candidate tools per prompt). Never used
+  for training.
+
+The corrected split files and the old pre-fix artifacts are retained in
+private storage for audit. The public repository contains the data-generation
+scripts and manifests, but not the full processed data.
+
+## 4. Methods
+
+All experiments use Qwen3.5 base models at 0.8B, 2B, and 4B and LoRA adapters
+(r=16, alpha=32, dropout=0.05). The verifier is deterministic:
+
+```text
+reward = 0.10*legal + 0.20*name_f1 + 0.50*arg_field_acc + 0.20*semantic_exact
+```
+
+Format is a hard gate. Strict schema-typed exact and semantic exact are
+reported separately; semantic exact normalizes to the gold/API type to avoid
+xLAM's declared-type vs gold-type noise.
+
+| method | initialization | signal |
+|---|---|---|
+| base | Qwen3.5-0.8B / 2B / 4B | none |
+| SFT | base + LoRA | 900 gold xLAM conversations |
+| SFT-extra | SFT + new LoRA | gold answers for the 500 RL prompts |
+| RFT | SFT + new LoRA | G=4 samples; keep verifier-exact trajectories; fine-tune |
+| DPO | SFT + new LoRA | verifier-preference pairs; reference = SFT |
+| GRPO | SFT + new LoRA | on-policy groups; group-normalized advantage; KL(k3); PPO clip 0.2 |
+
+RFT used 814 filtered trajectories; DPO used 90 pairs. GRPO reference sharing
+uses the same SFT weights through `model.disable_adapter()`, avoiding a second
+model copy. Rollouts use Hugging Face generation; vLLM is not used.
+
+**Budgets.** SFT: 50 steps (0.8B/4B), 100 steps (2B). SFT-extra/RFT: 50 steps.
+DPO: 20 steps. GRPO: 2B G=8, 30 steps; 0.8B G=16, 50 steps with seeds 42 and
+43. All training and evaluation used one 24GB GPU.
+
+## 5. Evaluation protocol
+
+Greedy decoding, `max_new_tokens=256`, batch size 4 for the corrected runs.
+Semantic exact is the primary metric. Metrics include format, legality,
+tool-name exact/F1, parameter-field accuracy, group reward variance, and
+usable-group rate where relevant.
+
+Paired comparisons use 10,000 bootstrap resamples of prompt ids (seed 42) and
+exact McNemar tests. Confidence intervals for individual proportions use Wilson
+intervals. The primary comparisons are on the same prompt ids; two independent
+binomial intervals are not treated as a paired test.
+
+## 6. Results
+
+### 6.1 SFT at three scales
+
+| model | base xLAM-val | SFT xLAM-val | base ToolShift | SFT ToolShift |
+|---|---:|---:|---:|---:|
+| 0.8B | 68 | 72 | 80.5 | **86** |
+| 2B | 77 | 81 | 80 | 88 |
+| 4B | 78 | 84 | 84 | 90.5 |
+
+SFT improves ToolShift at all three scales. The 0.8B SFT−base paired
+difference on ToolShift is **+5.5pp**, 95% CI **[1.5, 10.0]**, McNemar
+**p≈0.019**. The old 0.8B SFT checkpoint, re-evaluated with the corrected
+schema and ToolShift data, still scores 74; the newly trained 0.8B SFT scores
+86. Thus the change is a retraining effect, not merely a re-scoring effect.
+
+### 6.2 2B post-training grid
+
+| method | xLAM-val | RL-val | ToolShift |
+|---|---:|---:|---:|
+| SFT | 81 | 81 | 88 |
+| SFT-extra | **83** | **83** | **90.5** |
+| RFT | 81 | 82 | 90.5 |
+| DPO | 80 | 80 | 90.5 |
+| GRPO (G=8, 30 steps) | 80 | 81 | 88 |
+
+SFT-extra is the strongest single 2B method on all three held-out sets. RFT
+and DPO improve ToolShift relative to SFT but do not beat SFT-extra; both
+slightly lower xLAM. 2B GRPO has 9/30 usable groups and no held-out gain.
+These observations are consistent with a data-baseline explanation: when gold
+answers for the RL prompts are available, supervised use of that data is
+stronger than learning from sampled reward.
+
+### 6.3 0.8B GRPO: seed sensitivity
+
+| 0.8B (semantic exact) | xLAM-val | RL-val | ToolShift |
+|---|---:|---:|---:|
+| base | 68 | 71 | 80.5 |
+| SFT | 72 | 75 | 86 |
+| GRPO seed 42 (G=16, 50 steps) | 68 | 75 | 89 |
+| GRPO seed 43 (G=16, 50 steps) | 71 | 75 | 80.5 |
+| GRPO mean | 69.5 | 75 | 84.75 |
+
+Paired ToolShift comparisons:
+
+| comparison | difference | 95% CI | p |
+|---|---:|---:|---:|
+| seed42 − SFT | +3.0pp | [1.0, 5.5] | 0.031 |
+| seed43 − SFT | −5.5pp | [−10.5, −0.5] | 0.052 |
+| seed42 − base | +8.5pp | [5.0, 12.5] | 1.5e-5 |
+| seed43 − base | 0.0pp | [−6.5, 6.5] | 1.0 |
+
+The two seeds differ substantially. The mean is below SFT on ToolShift, and
+RL-val/xLAM do not improve over SFT. Group statistics are 16/50 (32%) and
+22/50 (44%) usable groups, mean reward 0.8722 and 0.8666.
+
+## 7. Analysis
+
+### 7.1 The earlier negative-transfer finding was a schema artifact
+
+The pre-fix report claimed that SFT reduced ToolShift at 0.8B while 2B/4B
+improved. Under the corrected converter, SFT improves ToolShift at all
+scales. Re-evaluating the old 0.8B SFT checkpoint under the corrected
+evaluation still gives 74; the new 0.8B SFT gives 86. The earlier
+scale-reversal claim is therefore withdrawn.
+
+This is the central methodological lesson of the report: a converter bug that
+changed 18.33% of parameter types and 25.43% of required flags was sufficient
+to reverse a headline result. A negative-transfer claim should be accompanied
+by a schema/data audit and an old-model control.
+
+### 7.2 Data baselines are strong
+
+At 2B, SFT-extra is better than all RL methods on all three held-out sets. If
+gold answers for the same prompts are available, using them as supervised data
+is stronger than sampling reward. This does not prove that RL is generally
+useless, but it sets a high baseline that RL must beat.
+
+### 7.3 Why this report does not claim a stable RL gain
+
+- 2B GRPO has only 9/30 usable groups and no held-out gain.
+- RFT/DPO improve ToolShift but do not beat SFT-extra; xLAM changes are flat or
+  negative.
+- 0.8B GRPO is seed-dependent (89 vs 80.5 on ToolShift); the two-seed mean is
+  below SFT.
+- G, step budget, model scale, and hardware differ between 2B and 0.8B runs;
+  the data do not support a clean scale causal claim.
+- The corrected protocol still uses a heuristic required-field inference and
+  has no component ablation separating type parsing, items, and required
+  inference.
+
+## 8. Limitations
+
+1. **No execution-level verification.** The verifier checks schema and
+   argument match, not real tool execution or final state. No multi-turn
+   observations, tool failures, or process rewards.
+2. **Small evidence base.** 100/200 evaluation prompts, 500 RL prompts, and
+   small models. The 2B method grid is single-seed; 4B has no RL; only 0.8B
+   GRPO has two seeds.
+3. **Unmatched RL budgets.** 2B GRPO uses G=8/30 steps and 0.8B uses G=16/50
+   steps; SFT/DPO/RFT steps also differ. This is not a clean compute-matched
+   comparison.
+4. **Heuristic required inference.** The official xLAM file has no ground-truth
+   required field. The rule used here is a protocol choice; there is no
+   component ablation, so 74→86 cannot be attributed to required inference
+   alone.
+5. **One dataset.** ToolShift is synthetic; only xLAM is used. Contamination
+   cannot be excluded.
+6. **No learned reward-model baseline.** This is a deterministic-verifier
+   study, not a verifier-vs-learned-RM comparison.
+7. **Artifact scope.** The public repository contains code, documentation, and a
+   small ToolShift split; full data, weights, and logs are on private storage.
+   A full independent reproduction requires access to those artifacts.
+
+## 9. Reproducibility and artifacts
+
+- Public code: https://github.com/Princess-Cpp/ToolAgent-RL
+- Data-generation scripts, manifests, and unit tests are in the public
+  repository.
+- The full processed splits, adapters, checkpoints, logs, and corrected
+  evaluation outputs are retained in private storage and are available from
+  the author for review; they are not included in this public version.
+- Pre-fix artifacts are retained privately for audit.
+- This public version intentionally omits local filesystem and private-artifact
+  paths.
+
+## 10. Conclusion
+
+This report documents a corrected verifier-based post-training comparison for
+tool-calling LLMs and a negative result: with corrected xLAM schema handling,
+SFT improves ToolShift at all three scales, SFT-extra is the strongest 2B
+baseline, 2B GRPO has no held-out gain, and 0.8B GRPO is seed-sensitive. The
+most important lesson is methodological: a schema-conversion bug can
+overturn a headline result, and gold-data baselines can be stronger than the
+RL methods being compared. This work is therefore positioned as a technical
+report and audit, not as evidence that RL improves tool calling.
+
+## References
+
+1. Patil et al. The Berkeley Function Calling Leaderboard (BFCL): From Tool Use to Agentic Evaluation of Large Language Models. ICML 2025.
+2. Yao et al. τ-bench: A Benchmark for Tool-Agent-User Interaction in Real-World Domains. 2024.
+3. Liu et al. APIGen: Automated Pipeline for Generating Verifiable and Diverse Function-Calling Datasets. arXiv:2406.18518, 2024.
+4. Rafailov et al. Direct Preference Optimization: Your Language Model is Secretly a Reward Model. NeurIPS 2023.
+5. Schulman et al. Proximal Policy Optimization Algorithms. arXiv:1707.06347, 2017.
+6. Shao et al. DeepSeekMath: Pushing the Limits of Mathematical Reasoning in Open Language Models. 2024.
+7. Qwen Team. Qwen3.5 model cards (Qwen3.5-0.8B/2B/4B).
+
+## Appendix A. Pre-fix vs corrected results
+
+The pre-fix numbers are retained only to explain the revision; they must not be
+mixed with the corrected results.
+
+| metric | pre-fix | corrected |
+|---|---:|---:|
+| 0.8B base xLAM-val | 64 | 68 |
+| 0.8B SFT xLAM-val | 76 | 72 |
+| 0.8B SFT RL-val | 77 | 75 |
+| 0.8B SFT ToolShift | 74 | **86** |
+| 0.8B GRPO seed42 / seed43 ToolShift | 82.5 / 78.5 | **89 / 80.5** |
+| 2B base / SFT xLAM-val | 74 / 83 | 77 / 81 |
+| 4B base / SFT xLAM-val | 75 / 85 | 78 / 84 |
+| 0.8B / 2B / 4B base ToolShift | 80.5 / 80 / 84 | 80.5 / 80 / 84 |
+| 2B / 4B SFT ToolShift | 88 / 90.5 | 88 / 90.5 |
+
+The corrected 0.8B SFT−base ToolShift comparison is +5.5pp, 95% CI
+[1.5, 10.0], McNemar p≈0.019. The old “80.5→74, CI includes 0, p=0.072” claim
+is withdrawn.
+
+**Old-model control.** The old 0.8B SFT checkpoint was evaluated on the
+corrected ToolShift data with the corrected schema; it still scores 74%. The
+newly trained 0.8B SFT scores 86%. Therefore the 74→86 change comes from
+retraining, not from merely re-scoring the old model.
+
+**Attribution limits.** The current rerun does not include an ablation that
+separates type parsing, `items`, and required inference. In particular, the
+74→86 shift cannot be attributed to required inference alone. Raw
+query/tool/answer labels and supervised token count are unchanged.
+
+## Appendix B. Metric definitions
+
+- **format**: whether the assistant emits parseable tool-call XML.
+- **legal**: every predicted call conforms to the schema and required fields.
+- **tool-name exact / F1**: whether predicted tool names match the gold calls.
+- **strict exact**: predicted calls exactly match the declared schema-typed
+  gold calls.
+- **semantic exact**: predicted calls match after normalizing to the gold/API
+  type, handling xLAM's declared-vs-gold type noise.
+- **usable group (GRPO)**: a prompt group with non-zero reward variance, hence
+  a non-zero group-normalized advantage.

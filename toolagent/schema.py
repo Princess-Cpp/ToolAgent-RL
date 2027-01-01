@@ -8,6 +8,7 @@ evaluation-side parser/validator for the Qwen3.5 XML tool-call format.
 """
 from __future__ import annotations
 
+import ast
 import json
 import re
 from typing import Any
@@ -25,6 +26,9 @@ TYPE_MAP = {
     "boolean": "boolean",
     "list": "array",
     "array": "array",
+    "tuple": "array",
+    "set": "array",
+    "sequence": "array",
     "dict": "object",
     "object": "object",
     "mapping": "object",
@@ -44,24 +48,149 @@ def parse_jsonish(value: Any) -> Any:
 
 
 def _is_required(spec: dict[str, Any]) -> bool:
-    value = spec.get("required", False)
-    if isinstance(value, str):
-        return value.strip().lower() in {"true", "1", "yes", "required"}
-    return bool(value)
+    """Infer requiredness when xLAM omits the documented ``required`` key.
+
+    The dataset card describes a boolean ``required`` field, but the released
+    60k JSON contains no such keys.  Its annotations instead mark optional
+    arguments with an ``optional`` or ``default...`` qualifier and/or a
+    ``default`` value.  Preserve an explicit boolean when present, otherwise
+    treat a parameter with no default and no such qualifier as required.
+    """
+    if "required" in spec:
+        value = spec["required"]
+        if isinstance(value, str):
+            return value.strip().lower() in {"true", "1", "yes", "required"}
+        return bool(value)
+    if "default" in spec:
+        return False
+    annotation = str(spec.get("type", "")).lower()
+    if "optional" in annotation or "default" in annotation:
+        return False
+    return True
+
+
+def _annotation_expression(raw: Any) -> str:
+    """Strip the optional/default qualifiers from an xLAM annotation."""
+    if not isinstance(raw, str):
+        return ""
+    text = raw.strip()
+    depth = 0
+    for index, char in enumerate(text):
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+        elif char == "," and depth == 0:
+            return text[:index].strip()
+    return text
+
+
+def _annotation_base(raw: Any) -> str:
+    """Return the leading type name of an xLAM annotation.
+
+    xLAM uses Python-like annotations such as ``int, optional``,
+    ``List[int]`` and ``Tuple[float, float]``.  The optional/default metadata
+    and generic arguments must be stripped before consulting ``TYPE_MAP``.
+    """
+    text = _annotation_expression(raw)
+    match = re.match(r"[A-Za-z_][A-Za-z0-9_]*", text)
+    return match.group(0) if match else text
+
+
+def _node_name(node: ast.AST) -> str:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return ""
+
+
+def _node_parts(node: ast.AST) -> tuple[str, list[ast.AST]]:
+    if isinstance(node, ast.Subscript):
+        base = _node_name(node.value)
+        inner = node.slice
+        args = list(inner.elts) if isinstance(inner, ast.Tuple) else [inner]
+        return base, args
+    return _node_name(node), []
+
+
+def _is_none_node(node: ast.AST) -> bool:
+    return (isinstance(node, ast.Constant) and node.value is None) or (
+        isinstance(node, ast.Name) and node.id == "None"
+    )
+
+
+def _union_schema(args: list[ast.AST]) -> dict[str, Any]:
+    children = [_schema_from_node(arg) for arg in args if not _is_none_node(arg)]
+    if not children:
+        return {"type": "string"}
+    if len(children) == 1:
+        return children[0]
+    types = {child.get("type") for child in children if child.get("type")}
+    if types <= {"integer", "number"}:
+        return {"type": "number"}
+    if len(types) == 1:
+        return children[0]
+    return {"type": "string"}
+
+
+def _schema_from_node(node: ast.AST) -> dict[str, Any]:
+    base, args = _node_parts(node)
+    name = base.lower()
+    if name == "optional" and args:
+        return _schema_from_node(args[0])
+    if name == "union":
+        return _union_schema(args)
+    if name in {"list", "sequence", "set", "frozenset"}:
+        schema: dict[str, Any] = {"type": "array"}
+        if args:
+            schema["items"] = _schema_from_node(args[0])
+        if name in {"set", "frozenset"}:
+            schema["uniqueItems"] = True
+        return schema
+    if name == "tuple":
+        schema = {"type": "array"}
+        if args:
+            children = [_schema_from_node(arg) for arg in args]
+            if all(child == children[0] for child in children):
+                schema["items"] = children[0]
+            schema["minItems"] = len(children)
+            schema["maxItems"] = len(children)
+        return schema
+    if name in {"dict", "mapping"}:
+        schema = {"type": "object"}
+        if len(args) >= 2:
+            schema["additionalProperties"] = _schema_from_node(args[1])
+        return schema
+    if name == "callable":
+        return {"type": "string"}
+    return {"type": TYPE_MAP.get(name, "string")}
+
+
+def _annotation_schema(raw: Any) -> dict[str, Any]:
+    """Convert a Python-like xLAM type annotation to a JSON Schema fragment."""
+    if not isinstance(raw, str) or not raw.strip():
+        return {"type": "string"}
+    expression = _annotation_expression(raw)
+    try:
+        node = ast.parse(expression, mode="eval").body
+    except SyntaxError:
+        return {"type": TYPE_MAP.get(_annotation_base(expression).lower(), "string")}
+    return _schema_from_node(node)
 
 
 def _json_type(raw: Any) -> str:
-    if not isinstance(raw, str):
-        return "string"
-    return TYPE_MAP.get(raw.strip().lower(), "string")
+    return _annotation_schema(raw).get("type", "string")
 
 
 def _parameter_schema(spec: Any) -> dict[str, Any]:
     if not isinstance(spec, dict):
         return {"type": "string"}
-    js_type = _json_type(spec.get("type", "string"))
+    type_schema = _annotation_schema(spec.get("type", "string"))
+    js_type = type_schema.get("type", "string")
     prop: dict[str, Any] = {
         "type": js_type,
+        **{key: value for key, value in type_schema.items() if key != "type"},
         "description": str(spec.get("description", "")),
     }
     for key in ("default", "enum", "minimum", "maximum"):
@@ -70,7 +199,7 @@ def _parameter_schema(spec: Any) -> dict[str, Any]:
     if js_type == "array":
         items = spec.get("items")
         if isinstance(items, str):
-            prop["items"] = {"type": _json_type(items)}
+            prop["items"] = _annotation_schema(items)
         elif isinstance(items, dict):
             if "properties" in items:
                 prop["items"] = _object_schema(items)
@@ -186,9 +315,9 @@ def _coerce_scalar(raw: str, expected_type: str) -> tuple[bool, Any]:
         return True, value
     if expected_type == "integer":
         # xLAM's tool cards sometimes declare a numeric field as ``int`` while
-        # the default and gold arguments are floats (e.g. timezone.lng).
-        # Accept both integer and non-integer JSON numbers rather than turning
-        # a semantically valid argument into a false negative.
+        # gold arguments are floats (e.g. timezone.lat/lng).  Accept both integer
+        # and non-integer JSON numbers rather than turning a semantically valid
+        # argument into a false negative.
         try:
             number = float(value)
         except ValueError:

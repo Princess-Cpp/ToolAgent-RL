@@ -5,6 +5,7 @@ __pycache__/
 venv/
 outputs/
 logs/
+data/raw/
 *.log
 *.safetensors
 *.bin

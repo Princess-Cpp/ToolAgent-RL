@@ -1,6 +1,6 @@
 # 阅读指南（ToolAgent-SFT → ToolAgent-RL）
 
-这份指南按“先结论、再证据、最后代码”的顺序组织。项目是 **1 个两阶段 ToolAgent 项目**（Phase 1 SFT → Phase 2 RL），不是两个独立项目；OpenCSR 是另一个项目。
+这份指南按“先结论、再证据、最后代码”的顺序组织。项目是 **两阶段 ToolAgent 项目**（Phase 1 SFT → Phase 2 RL），不是两个独立项目。
 
 ## 10 分钟：先建立总体印象
 
@@ -35,24 +35,24 @@
 
 | 方法 | RL-val | xLAM | ToolShift |
 |---|---:|---:|---:|
-| base | 64 | 64 | 80.5 |
-| SFT | 77 | 76 | 74 |
-| GRPO seed 42 | 77 | 77 | 82.5 |
-| GRPO seed 43 | 79 | 78 | 78.5 |
-| GRPO 均值 | 78 | 77.5 | 80.5 |
+| base | 71 | 68 | 80.5 |
+| SFT | 75 | 72 | 86 |
+| GRPO seed 42 | 75 | 68 | 89 |
+| GRPO seed 43 | 75 | 71 | 80.5 |
+| GRPO 均值 | 75 | 69.5 | 84.75 |
 
 配对 bootstrap / McNemar（10,000 次重采样）：
 
-- SFT − base：−6.5pp，95% CI [−13.0, 0.0]，p=0.072；**SFT 的 0.8B OOD 下降不显著**。
-- seed 42 − SFT：+8.5pp，[3.0, 14.0]，p=0.0046；seed 43 − SFT：+4.5pp，[1.0, 8.5]，p=0.035。
-- seed 42 − base：+2.0pp，[−3.0, 6.5]，p=0.541；seed 43 − base：−2.0pp，[−7.5, 3.5]，p=0.608；**两个 seed 的均值 80.5 只回到 base**。
-- 0.8B 训练：seed 42 为 19/50 usable（38%）、mean reward 0.8504、KL 约 2.9e-4、峰值 11.75GB、约 13.5 分钟；seed 43 为 26/50（52%）、mean reward 0.8352、KL 约 1.3e-4、峰值 11.9GB、约 17.3 分钟。两者都是 G=16、50 步。
+- SFT − base：**+5.5pp，95% CI [1.5, 10.0]，p=0.019**；0.8B 上 SFT 的 ToolShift 提升是显著的，旧的“下降”结论已撤回。
+- seed 42 − SFT：+3.0pp，[1.0, 5.5]，p=0.031；seed 43 − SFT：−5.5pp，[−10.5, −0.5]，p=0.052。
+- seed 42 − base：+8.5pp，[5.0, 12.5]，p=1.5e-5；seed 43 − base：0.0pp，[−6.5, 6.5]，p=1.0；**两个 seed 的均值 84.75，低于 SFT 的 86**。
+- 0.8B 训练：seed 42 为 16/50 usable（32%）、mean reward 0.8722；seed 43 为 22/50（44%）、mean reward 0.8666。两者都是 G=16、50 步。
 
 2B：
 
-- RL-val / xLAM / ToolShift：SFT 81/83/88；RFT 87/81/88；DPO 81/82/90；SFT-extra 81/80/90.5；GRPO 81/81/88。
-- 2B GRPO 是 G=8、30 步，8/30 usable（26.7%），没有可测量的 held-out 增益。
-- 2B RL prompt（G=4）上 SFT 为 76.5% exact、pass@4 83.8%、usable 21.6%。
+- xLAM / RL-val / ToolShift：SFT 81/81/88；RFT 81/82/90.5；DPO 80/80/90.5；SFT-extra **83/83/90.5**；GRPO 80/81/88。
+- 2B GRPO 是 G=8、30 步，9/30 usable（30%），没有 held-out 增益。
+- 2B RL prompt（G=4）上 SFT 的 exact 为 76.8%；RFT 使用 814 条过滤轨迹，DPO 使用 90 对。
 
 ## 90 分钟：读代码
 
@@ -69,21 +69,21 @@
 
 ## 怎样讲才不会过度承诺
 
-- 不说“RL 比 SFT 强”或“GRPO 修复了 0.8B OOD”作为无条件结论；准确说法是“两个 seed 都高于 SFT，但均值只回到 base，且 seed 方差明显”。
-- 不说“SFT 显著损害了 0.8B 的新工具泛化”；CI 含 0，p=0.072。
-- 不把 0.8B 的 82.5 当成稳定结果；两个 seed 是 82.5/78.5。
+- 不说“RL 比 SFT 强”作为无条件结论；准确说法是“2B SFT-extra 是最强基线；2B GRPO 无增益；0.8B GRPO 一个 seed 高于 SFT、一个低于 SFT，均值低于 SFT”。
+- 不说“SFT 显著损害了 0.8B 的新工具泛化”；修复后 SFT−base 是 **+5.5pp，p=0.019**，方向相反。
+- 不把 0.8B 的 89 当成稳定结果；两个 seed 是 89/80.5，均值 84.75。
 - 不声称做过 learned reward model 对照、执行级状态验证或多轮工具交互。
-- 明确局限：单轮、样本量 100/200、2B 方法基本单 seed、G/步数/硬件不匹配、batch 4/8 不一致。
+- 明确局限：单轮、样本量 100/200、2B 方法基本单 seed、0.8B 只有 GRPO 有两个 seed、无真实工具执行。
 
 ## 复现与产物
 
 - 公开仓库包含代码、文档、报告、Phase 1 文档和小型 ToolShift 划分。
-- SFT / RL 的 processed splits、完整 outputs、训练日志、adapter/checkpoint 在私有共享存储 `/root/shared-nvme/ToolAgent-RL`，不在公开仓库。
-- 命令见 README；报告的 `outputs/eval/` 说明见仓库内文档。
+- SFT / RL 的 processed splits、完整 outputs、训练日志、adapter/checkpoint 在私有存储中，不在公开仓库；数据生成脚本和 manifest 在仓库内。
+- 命令和评测说明见 README 与技术报告附录。
 - 工作笔记（`INTERVIEW_NOTES.md`、`RESEARCH_DIRECTION.md`）保留在本地，不进入公开仓库。
 
 ## 面试前只记三句话
 
 1. 研究问题：强 SFT 之后，SFT/RFT/DPO/GRPO 各自在哪个分布上有效？
-2. 关键结果：0.8B 两个 G=16 seed 都高于 SFT，但均值只回到 base；SFT 的 OOD 下降不显著。
-3. 关键边界：单轮、无执行级验证、样本小、预算与 batch 未对齐、seed 方差明显。
+2. 关键结果：修复 schema 后 SFT 在 0.8B/2B/4B 都提升 ToolShift；2B SFT-extra 三个评测都最好；2B GRPO 无增益，0.8B GRPO 的 89/80.5 依赖 seed。
+3. 关键边界：单轮、无执行级验证、样本小、方法单 seed、0.8B GRPO 的 seed 方差明显。

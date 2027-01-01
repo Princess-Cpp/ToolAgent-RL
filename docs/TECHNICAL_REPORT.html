@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang xml:lang>
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>Schema Audits and Data Baselines: A Negative Result for
+Verifier-Based Post-Training of Tool-Calling LLMs</title>
+  <style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+width: 0.8em;
+margin: 0 0.8em 0.2em -1.6em;
+vertical-align: middle;
+}
+.display.math{display: block; text-align: center; margin: 0.5rem auto;}
+</style>
+  <style type="text/css">@page {
+size: A4;
+margin: 16mm 17mm 17mm 17mm;
+}
+html {
+font-size: 10.4pt;
+}
+body {
+font-family: "Times New Roman", "Latin Modern Roman", Georgia, serif;
+line-height: 1.38;
+color: #111;
+margin: 0 auto;
+max-width: 178mm;
+}
+h1 {
+font-size: 18.5pt;
+line-height: 1.18;
+text-align: center;
+margin: 0 0 7pt 0;
+font-weight: 700;
+}
+h1 + p {
+text-align: center;
+font-size: 9.4pt;
+margin-top: 0;
+margin-bottom: 16pt;
+}
+h2 {
+font-size: 13pt;
+margin-top: 17pt;
+margin-bottom: 5pt;
+border-bottom: 0.6pt solid #9a9a9a;
+padding-bottom: 2pt;
+break-after: avoid;
+}
+h3 {
+font-size: 11pt;
+margin-top: 11pt;
+margin-bottom: 3pt;
+break-after: avoid;
+}
+p {
+margin: 0 0 5.5pt 0;
+text-align: justify;
+}
+ul, ol {
+margin: 2pt 0 6pt 0;
+padding-left: 20pt;
+}
+li {
+margin-bottom: 2.2pt;
+}
+table {
+border-collapse: collapse;
+width: 100%;
+margin: 5pt 0 8pt 0;
+font-size: 8.6pt;
+break-inside: avoid;
+}
+th, td {
+border: 0.45pt solid #777;
+padding: 3pt 4pt;
+vertical-align: top;
+text-align: left;
+}
+th {
+background: #eeeeee;
+font-weight: 700;
+}
+tr:nth-child(even) td {
+background: #fafafa;
+}
+code {
+font-family: "Consolas", "Courier New", monospace;
+font-size: 8.8pt;
+background: #f4f4f4;
+padding: 0.3pt 2pt;
+}
+pre {
+font-family: "Consolas", "Courier New", monospace;
+font-size: 8.3pt;
+background: #f7f7f7;
+border: 0.4pt solid #d0d0d0;
+padding: 5pt 6pt;
+white-space: pre-wrap;
+break-inside: avoid;
+}
+blockquote {
+margin: 5pt 0 7pt 0;
+padding: 3pt 8pt;
+border-left: 2pt solid #aaa;
+color: #222;
+}
+hr {
+border: 0;
+border-top: 0.5pt solid #aaa;
+margin: 9pt 0;
+}
+a {
+color: #123f7a;
+text-decoration: none;
+word-break: break-all;
+}
+@media print {
+body {
+max-width: none;
+}
+}
+</style>
+  <!--[if lt IE 9]>
+    <script src="//cdnjs.cloudflare.com/ajax/libs/html5shiv/3.7.3/html5shiv-printshiv.min.js"></script>
+  <![endif]-->
+</head>
+<body>
+<h1 id="schema-audits-and-data-baselines-a-negative-result-for-verifier-based-post-training-of-tool-calling-llms">Schema
+Audits and Data Baselines: A Negative Result for Verifier-Based
+Post-Training of Tool-Calling LLMs</h1>
+<p><strong>Technical Report · 2027-01-01</strong><br />
+<strong>Xueyan Hu, Fudan University, Shanghai, China</strong><br />
+<em>Preprint-style technical report; not peer reviewed.</em></p>
+<h2 id="abstract">Abstract</h2>
+<p>This report presents a reproducibility-oriented study of
+verifier-based post-training for tool-calling language models. Starting
+from a single-GPU comparison of SFT, SFT-extra, verifier-filtered
+self-training (RFT), DPO, and GRPO on public xLAM data, the study found
+that the public 60k xLAM file does not provide the <code>required</code>
+field described by its dataset card and uses Python-style type
+annotations (<code>int, optional</code>, <code>List[...]</code>,
+<code>Tuple[...]</code>, <code>Dict[...]</code>). The project&#39;s original
+converter mis-parsed these annotations and treated almost all parameters
+as optional. Fixing the converter changed 18.33% of converted parameter
+types, made 25.43% of parameters required under an inference rule, and
+supplied inferred <code>items</code> for 22,196 of 26,447 array
+parameters. All SFT and RL experiments were rebuilt and rerun.</p>
+<p>Under the corrected protocol, SFT improves the held-out ToolShift-200
+set at all three scales: 0.8B 80.5→86, 2B 80→88, and 4B 84→90.5
+(semantic exact). On 0.8B, the paired SFT−base difference is +5.5pp (95%
+CI [1.5, 10.0], McNemar p≈0.019). The old claim that SFT causes negative
+transfer at 0.8B (80.5→74, p≈0.072) is withdrawn: the old model still
+scores 74 under the corrected evaluation, while the newly trained 0.8B
+SFT scores 86.</p>
+<p>At 2B, the strongest single method on all three held-out sets is
+SFT-extra, which adds gold answers for the 500 RL prompts: 83/83/90.5 on
+xLAM-val/RL-val/ToolShift. RFT (81/82/90.5) and DPO (80/80/90.5) improve
+ToolShift but do not beat SFT-extra; 2B GRPO has no held-out gain (9/30
+usable groups). At 0.8B, GRPO is seed-sensitive: its two seeds reach 89
+and 80.5 on ToolShift, with mean 84.75 below SFT&#39;s 86. These results are
+interpreted as a <strong>negative result for RL</strong>: in this small,
+single-turn regime, gold-data baselines and a schema audit matter more
+than the choice among RL methods. The report documents the corrected
+numbers, the pre-fix/corrected audit, and the limitations that prevent a
+stronger claim. It is not a method paper and does not claim that RL
+improves tool calling in general.</p>
+<p><strong>Keywords:</strong> tool calling, verifier-based RL, GRPO,
+DPO, data quality, schema auditing, reproducibility, negative
+results</p>
+<h2 id="1-introduction">1. Introduction</h2>
+<p>Tool-calling language models must select a function, fill typed
+arguments, and sometimes issue multiple calls. Public benchmarks such as
+BFCL and τ-bench expose failures in tool choice, argument completeness,
+and state maintenance [1,2]. A natural question is whether post-training
+beyond SFT can improve these behaviors. With a deterministic verifier,
+tool calls provide a cheap reward signal; this places tool calling in
+the broader family of verifier-based or RLVR-style post-training.</p>
+<p>This technical report does <strong>not</strong> introduce a new RL
+algorithm. It asks a narrower and more operational question:</p>
+<blockquote>
+<p>After a strong SFT baseline, do RFT, DPO, and GRPO reliably improve
+held-out tool-calling behavior, and is a claimed OOD effect robust to
+the data conversion pipeline?</p>
+</blockquote>
+<p>The initial run produced a striking scale-dependent result: SFT
+improved ToolShift-200 at 2B and 4B but appeared to reduce it at 0.8B
+(80.5→74). That would have been a publishable “negative transfer at
+small scale” story. Before submission, the xLAM tool-schema conversion
+was audited. The check revealed that the original pipeline did not
+correctly parse the public dataset&#39;s non-standard type annotations,
+inferred almost all parameters as optional, and omitted array
+<code>items</code>. After correcting the converter and rerunning the
+experiments, the 0.8B negative-transfer result disappeared: SFT improved
+ToolShift at all three scales.</p>
+<p>The report has three contributions:</p>
+<ol type="1">
+<li><strong>A schema-audit finding with a concrete consequence.</strong>
+The converter affected 18.33% of parameter types and 25.43% of required
+flags, changed the prompt and the verifier, and overturned a central
+empirical conclusion.</li>
+<li><strong>A corrected controlled comparison.</strong> This report
+provides paired statistics for SFT at 0.8B/2B/4B, a 2B grid including
+SFT-extra/RFT/DPO/GRPO, and two seeds of 0.8B GRPO.</li>
+<li><strong>A negative result, stated carefully.</strong> With corrected
+data, gold-data SFT-extra is the strongest 2B baseline; 2B GRPO has no
+held-out gain; 0.8B GRPO is seed-sensitive. This report does not claim
+that RL is useless or that SFT is universally better.</li>
+</ol>
+<h2 id="2-related-work">2. Related work</h2>
+<p><strong>Tool-calling benchmarks and data.</strong> BFCL and τ-bench
+evaluate function selection, argument filling, and stateful interaction
+[1,2]. APIGen generated the xLAM-style verifiable function-calling data
+[3]. The xLAM dataset is publicly distributed under CC-BY-4.0, but its
+metadata does not match a strict JSON-Schema representation: types are
+Python-like strings and <code>required</code> is absent in the public
+file.</p>
+<p><strong>Post-training with preferences and verifiers.</strong> DPO
+optimizes a policy from preference pairs without an explicit reward
+model [4]; PPO uses clipped on-policy updates [5]; GRPO replaces a
+learned value function with group-normalised reward baselines [6].
+Deterministic verifiers have become a common reward source for reasoning
+and tool-use RL, but the data and reward plumbing can dominate the
+measured effect.</p>
+<p><strong>Negative results and reproducibility.</strong> A negative
+result is informative only when the protocol is auditable. The
+contribution here is not merely to report that several methods did not
+improve; it is to show that an earlier “negative-transfer” conclusion
+was caused by a data-conversion bug and to document the corrected
+protocol and its remaining limits.</p>
+<h2 id="3-data-and-schema-audit">3. Data and schema audit</h2>
+<h3 id="31-the-public-xlam-file">3.1 The public xLAM file</h3>
+<p>This study used the official
+<code>Salesforce/xlam-function-calling-60k</code> file (96,116,570
+bytes; SHA256
+<code>4ef5c6f0dc552f2231f93f5853a9ef431e9e806d7aa514d0f6b615606ce576c6</code>),
+also available from the <code>lockon/xlam-function-calling-60k</code>
+mirror. It contains 60,000 samples. Each sample has query, tool
+definitions, and answers.</p>
+<p>The public file does not contain a <code>required</code> field. Types
+appear as strings such as <code>int, optional</code>,
+<code>List[int]</code>, <code>Tuple[float, float]</code>, and
+<code>Dict[str, Any]</code>. These are not directly valid JSON Schema.
+The fixed converter:</p>
+<ul>
+<li>strips <code>optional</code>/default qualifiers;</li>
+<li>maps Python annotations to JSON Schema types;</li>
+<li>infers <code>items</code> for arrays and
+<code>additionalProperties</code> for objects;</li>
+<li>infers <code>required</code> when the explicit field is absent, no
+default exists, and the qualifier is not optional.</li>
+</ul>
+<p>The last rule is a <strong>heuristic</strong>, not a recovered
+ground-truth label. This is a central limitation of the corrected
+results.</p>
+<h3 id="32-quantified-effect">3.2 Quantified effect</h3>
+<table>
+<thead>
+<tr class="header">
+<th>item</th>
+<th style="text-align: right;">effect on fixed data</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>parameters whose converted type changed</td>
+<td style="text-align: right;">66,430 / 362,482 (18.33%)</td>
+</tr>
+<tr class="even">
+<td>parameters becoming <code>required</code> under the inference
+rule</td>
+<td style="text-align: right;">92,168 / 362,482 (25.43%)</td>
+</tr>
+<tr class="odd">
+<td>array parameters receiving inferred <code>items</code></td>
+<td style="text-align: right;">22,196 / 26,447</td>
+</tr>
+<tr class="even">
+<td>SFT total tokens, train</td>
+<td style="text-align: right;">623,286 → 629,737</td>
+</tr>
+<tr class="odd">
+<td>SFT total tokens, val</td>
+<td style="text-align: right;">68,529 → 69,353</td>
+</tr>
+<tr class="even">
+<td>SFT supervised tokens, train / val</td>
+<td style="text-align: right;">71,780 / 7,913 (unchanged)</td>
+</tr>
+</tbody>
+</table>
+<p>The unchanged supervised-token count is important: the assistant
+targets did not change. The schema shown to the model and used by
+legality/reward did change. No xLAM answers were rewritten.</p>
+<h3 id="33-splits">3.3 Splits</h3>
+<ul>
+<li><strong>SFT</strong>: 900 train / 100 validation; assistant-only
+masking.</li>
+<li><strong>RL prompts</strong>: 500 prompts (seed 43), disjoint from
+the 1,000 SFT raw ids.</li>
+<li><strong>RL-val</strong>: 100 prompts (seed 44), disjoint from SFT
+and the 500 RL prompts.</li>
+<li><strong>ToolShift-200</strong>: 200 held-out prompts over 20 new
+APIs in five domains (160 single-call, 40 two-call; six candidate tools
+per prompt). Never used for training.</li>
+</ul>
+<p>The corrected files are under <code>data/fixed/</code>; old pre-fix
+artifacts remain under <code>data/processed/</code> and
+<code>outputs/</code> for audit.</p>
+<h2 id="4-methods">4. Methods</h2>
+<p>All experiments use Qwen3.5 base models at 0.8B, 2B, and 4B and LoRA
+adapters (r=16, alpha=32, dropout=0.05). The verifier is
+deterministic:</p>
+<pre class="text"><code>reward = 0.10*legal + 0.20*name_f1 + 0.50*arg_field_acc + 0.20*semantic_exact</code></pre>
+<p>Format is a hard gate. Strict schema-typed exact and semantic exact
+are reported separately; semantic exact normalizes to the gold/API type
+to avoid xLAM&#39;s declared-type vs gold-type noise.</p>
+<table>
+<thead>
+<tr class="header">
+<th>method</th>
+<th>initialization</th>
+<th>signal</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>base</td>
+<td>Qwen3.5-0.8B / 2B / 4B</td>
+<td>none</td>
+</tr>
+<tr class="even">
+<td>SFT</td>
+<td>base + LoRA</td>
+<td>900 gold xLAM conversations</td>
+</tr>
+<tr class="odd">
+<td>SFT-extra</td>
+<td>SFT + new LoRA</td>
+<td>gold answers for the 500 RL prompts</td>
+</tr>
+<tr class="even">
+<td>RFT</td>
+<td>SFT + new LoRA</td>
+<td>G=4 samples; keep verifier-exact trajectories; fine-tune</td>
+</tr>
+<tr class="odd">
+<td>DPO</td>
+<td>SFT + new LoRA</td>
+<td>verifier-preference pairs; reference = SFT</td>
+</tr>
+<tr class="even">
+<td>GRPO</td>
+<td>SFT + new LoRA</td>
+<td>on-policy groups; group-normalized advantage; KL(k3); PPO clip
+0.2</td>
+</tr>
+</tbody>
+</table>
+<p>RFT used 814 filtered trajectories; DPO used 90 pairs. GRPO reference
+sharing uses the same SFT weights through
+<code>model.disable_adapter()</code>, avoiding a second model copy.
+Rollouts use Hugging Face generation; vLLM is not used.</p>
+<p><strong>Budgets.</strong> SFT: 50 steps (0.8B/4B), 100 steps (2B).
+SFT-extra/RFT: 50 steps. DPO: 20 steps. GRPO: 2B G=8, 30 steps; 0.8B
+G=16, 50 steps with seeds 42 and 43. All training and evaluation used
+one 24GB GPU.</p>
+<h2 id="5-evaluation-protocol">5. Evaluation protocol</h2>
+<p>Greedy decoding, <code>max_new_tokens=256</code>, batch size 4 for
+the corrected runs. Semantic exact is the primary metric. Metrics
+include format, legality, tool-name exact/F1, parameter-field accuracy,
+group reward variance, and usable-group rate where relevant.</p>
+<p>Paired comparisons use 10,000 bootstrap resamples of prompt ids (seed
+42) and exact McNemar tests. Confidence intervals for individual
+proportions use Wilson intervals. The primary comparisons are on the
+same prompt ids; two independent binomial intervals are not treated as a
+paired test.</p>
+<h2 id="6-results">6. Results</h2>
+<h3 id="61-sft-at-three-scales">6.1 SFT at three scales</h3>
+<table>
+<thead>
+<tr class="header">
+<th>model</th>
+<th style="text-align: right;">base xLAM-val</th>
+<th style="text-align: right;">SFT xLAM-val</th>
+<th style="text-align: right;">base ToolShift</th>
+<th style="text-align: right;">SFT ToolShift</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>0.8B</td>
+<td style="text-align: right;">68</td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">80.5</td>
+<td style="text-align: right;"><strong>86</strong></td>
+</tr>
+<tr class="even">
+<td>2B</td>
+<td style="text-align: right;">77</td>
+<td style="text-align: right;">81</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">88</td>
+</tr>
+<tr class="odd">
+<td>4B</td>
+<td style="text-align: right;">78</td>
+<td style="text-align: right;">84</td>
+<td style="text-align: right;">84</td>
+<td style="text-align: right;">90.5</td>
+</tr>
+</tbody>
+</table>
+<p>SFT improves ToolShift at all three scales. The 0.8B SFT−base paired
+difference on ToolShift is <strong>+5.5pp</strong>, 95% CI <strong>[1.5,
+10.0]</strong>, McNemar <strong>p≈0.019</strong>. The old 0.8B SFT
+checkpoint, re-evaluated with the corrected schema and ToolShift data,
+still scores 74; the newly trained 0.8B SFT scores 86. Thus the change
+is a retraining effect, not merely a re-scoring effect.</p>
+<h3 id="62-2b-post-training-grid">6.2 2B post-training grid</h3>
+<table>
+<thead>
+<tr class="header">
+<th>method</th>
+<th style="text-align: right;">xLAM-val</th>
+<th style="text-align: right;">RL-val</th>
+<th style="text-align: right;">ToolShift</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>SFT</td>
+<td style="text-align: right;">81</td>
+<td style="text-align: right;">81</td>
+<td style="text-align: right;">88</td>
+</tr>
+<tr class="even">
+<td>SFT-extra</td>
+<td style="text-align: right;"><strong>83</strong></td>
+<td style="text-align: right;"><strong>83</strong></td>
+<td style="text-align: right;"><strong>90.5</strong></td>
+</tr>
+<tr class="odd">
+<td>RFT</td>
+<td style="text-align: right;">81</td>
+<td style="text-align: right;">82</td>
+<td style="text-align: right;">90.5</td>
+</tr>
+<tr class="even">
+<td>DPO</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">90.5</td>
+</tr>
+<tr class="odd">
+<td>GRPO (G=8, 30 steps)</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">81</td>
+<td style="text-align: right;">88</td>
+</tr>
+</tbody>
+</table>
+<p>SFT-extra is the strongest single 2B method on all three held-out
+sets. RFT and DPO improve ToolShift relative to SFT but do not beat
+SFT-extra; both slightly lower xLAM. 2B GRPO has 9/30 usable groups and
+no held-out gain. These observations are consistent with a data-baseline
+explanation: when gold answers for the RL prompts are available,
+supervised use of that data is stronger than learning from sampled
+reward.</p>
+<h3 id="63-08b-grpo-seed-sensitivity">6.3 0.8B GRPO: seed
+sensitivity</h3>
+<table>
+<thead>
+<tr class="header">
+<th>0.8B (semantic exact)</th>
+<th style="text-align: right;">xLAM-val</th>
+<th style="text-align: right;">RL-val</th>
+<th style="text-align: right;">ToolShift</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>base</td>
+<td style="text-align: right;">68</td>
+<td style="text-align: right;">71</td>
+<td style="text-align: right;">80.5</td>
+</tr>
+<tr class="even">
+<td>SFT</td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">75</td>
+<td style="text-align: right;">86</td>
+</tr>
+<tr class="odd">
+<td>GRPO seed 42 (G=16, 50 steps)</td>
+<td style="text-align: right;">68</td>
+<td style="text-align: right;">75</td>
+<td style="text-align: right;">89</td>
+</tr>
+<tr class="even">
+<td>GRPO seed 43 (G=16, 50 steps)</td>
+<td style="text-align: right;">71</td>
+<td style="text-align: right;">75</td>
+<td style="text-align: right;">80.5</td>
+</tr>
+<tr class="odd">
+<td>GRPO mean</td>
+<td style="text-align: right;">69.5</td>
+<td style="text-align: right;">75</td>
+<td style="text-align: right;">84.75</td>
+</tr>
+</tbody>
+</table>
+<p>Paired ToolShift comparisons:</p>
+<table>
+<thead>
+<tr class="header">
+<th>comparison</th>
+<th style="text-align: right;">difference</th>
+<th style="text-align: right;">95% CI</th>
+<th style="text-align: right;">p</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>seed42 − SFT</td>
+<td style="text-align: right;">+3.0pp</td>
+<td style="text-align: right;">[1.0, 5.5]</td>
+<td style="text-align: right;">0.031</td>
+</tr>
+<tr class="even">
+<td>seed43 − SFT</td>
+<td style="text-align: right;">−5.5pp</td>
+<td style="text-align: right;">[−10.5, −0.5]</td>
+<td style="text-align: right;">0.052</td>
+</tr>
+<tr class="odd">
+<td>seed42 − base</td>
+<td style="text-align: right;">+8.5pp</td>
+<td style="text-align: right;">[5.0, 12.5]</td>
+<td style="text-align: right;">1.5e-5</td>
+</tr>
+<tr class="even">
+<td>seed43 − base</td>
+<td style="text-align: right;">0.0pp</td>
+<td style="text-align: right;">[−6.5, 6.5]</td>
+<td style="text-align: right;">1.0</td>
+</tr>
+</tbody>
+</table>
+<p>The two seeds differ substantially. The mean is below SFT on
+ToolShift, and RL-val/xLAM do not improve over SFT. Group statistics are
+16/50 (32%) and 22/50 (44%) usable groups, mean reward 0.8722 and
+0.8666.</p>
+<h2 id="7-analysis">7. Analysis</h2>
+<h3 id="71-the-earlier-negative-transfer-finding-was-a-schema-artifact">7.1
+The earlier negative-transfer finding was a schema artifact</h3>
+<p>The pre-fix report claimed that SFT reduced ToolShift at 0.8B while
+2B/4B improved. Under the corrected converter, SFT improves ToolShift at
+all scales. Re-evaluating the old 0.8B SFT checkpoint under the
+corrected evaluation still gives 74; the new 0.8B SFT gives 86. The
+earlier scale-reversal claim is therefore withdrawn.</p>
+<p>This is the central methodological lesson of the report: a converter
+bug that changed 18.33% of parameter types and 25.43% of required flags
+was sufficient to reverse a headline result. A negative-transfer claim
+should be accompanied by a schema/data audit and an old-model
+control.</p>
+<h3 id="72-data-baselines-are-strong">7.2 Data baselines are strong</h3>
+<p>At 2B, SFT-extra is better than all RL methods on all three held-out
+sets. If gold answers for the same prompts are available, using them as
+supervised data is stronger than sampling reward. This does not prove
+that RL is generally useless, but it sets a high baseline that RL must
+beat.</p>
+<h3 id="73-why-this-report-does-not-claim-a-stable-rl-gain">7.3 Why this
+report does not claim a stable RL gain</h3>
+<ul>
+<li>2B GRPO has only 9/30 usable groups and no held-out gain.</li>
+<li>RFT/DPO improve ToolShift but do not beat SFT-extra; xLAM changes
+are flat or negative.</li>
+<li>0.8B GRPO is seed-dependent (89 vs 80.5 on ToolShift); the two-seed
+mean is below SFT.</li>
+<li>G, step budget, model scale, and hardware differ between 2B and 0.8B
+runs; the data do not support a clean scale causal claim.</li>
+<li>The corrected protocol still uses a heuristic required-field
+inference and has no component ablation separating type parsing, items,
+and required inference.</li>
+</ul>
+<h2 id="8-limitations">8. Limitations</h2>
+<ol type="1">
+<li><strong>No execution-level verification.</strong> The verifier
+checks schema and argument match, not real tool execution or final
+state. No multi-turn observations, tool failures, or process
+rewards.</li>
+<li><strong>Small evidence base.</strong> 100/200 evaluation prompts,
+500 RL prompts, and small models. The 2B method grid is single-seed; 4B
+has no RL; only 0.8B GRPO has two seeds.</li>
+<li><strong>Unmatched RL budgets.</strong> 2B GRPO uses G=8/30 steps and
+0.8B uses G=16/50 steps; SFT/DPO/RFT steps also differ. This is not a
+clean compute-matched comparison.</li>
+<li><strong>Heuristic required inference.</strong> The official xLAM
+file has no ground-truth required field. The rule used here is a
+protocol choice; there is no component ablation, so 74→86 cannot be
+attributed to required inference alone.</li>
+<li><strong>One dataset.</strong> ToolShift is synthetic; only xLAM is
+used. Contamination cannot be excluded.</li>
+<li><strong>No learned reward-model baseline.</strong> This is a
+deterministic-verifier study, not a verifier-vs-learned-RM
+comparison.</li>
+<li><strong>Artifact scope.</strong> The public repository contains
+code, documentation, and a small ToolShift split; full data, weights,
+and logs are on private storage. A full independent reproduction
+requires access to those artifacts.</li>
+</ol>
+<h2 id="9-reproducibility-and-artifacts">9. Reproducibility and
+artifacts</h2>
+<ul>
+<li>Public code: <a href="https://github.com/Princess-Cpp/ToolAgent-RL">https://github.com/Princess-Cpp/ToolAgent-RL</a></li>
+<li>Corrected data: <code>data/fixed/</code> (private shared storage;
+generation scripts and manifests are in the repository).</li>
+<li>Corrected adapters/logs: <code>outputs/fixed_sft_*</code>,
+<code>outputs/fixed_rft_2b</code>, <code>outputs/fixed_dpo_2b</code>,
+<code>outputs/fixed_sft_extra_2b</code>,
+<code>outputs/fixed_grpo_*</code>.</li>
+<li>Corrected evaluation: <code>outputs/fixed_eval/</code>.</li>
+<li>Pre-fix artifacts: <code>data/processed/</code>,
+<code>outputs/</code> (retained for audit).</li>
+<li>Unit tests: <code>tests/test_core.py</code> (9 tests, including
+type/required/items cases).</li>
+<li>Rerun log and evidence: <code>docs/RERUN_STATUS.md</code>.</li>
+</ul>
+<h2 id="10-conclusion">10. Conclusion</h2>
+<p>This report documents a corrected verifier-based post-training
+comparison for tool-calling LLMs and a negative result: with corrected
+xLAM schema handling, SFT improves ToolShift at all three scales,
+SFT-extra is the strongest 2B baseline, 2B GRPO has no held-out gain,
+and 0.8B GRPO is seed-sensitive. The most important lesson is
+methodological: a schema-conversion bug can overturn a headline result,
+and gold-data baselines can be stronger than the RL methods being
+compared. This work is therefore positioned as a technical report and
+audit, not as evidence that RL improves tool calling.</p>
+<h2 id="references">References</h2>
+<ol type="1">
+<li>Patil et al. The Berkeley Function Calling Leaderboard (BFCL): From
+Tool Use to Agentic Evaluation of Large Language Models. ICML 2025.</li>
+<li>Yao et al. τ-bench: A Benchmark for Tool-Agent-User Interaction in
+Real-World Domains. 2024.</li>
+<li>Liu et al. APIGen: Automated Pipeline for Generating Verifiable and
+Diverse Function-Calling Datasets. arXiv:2406.18518, 2024.</li>
+<li>Rafailov et al. Direct Preference Optimization: Your Language Model
+is Secretly a Reward Model. NeurIPS 2023.</li>
+<li>Schulman et al. Proximal Policy Optimization Algorithms.
+arXiv:1707.06347, 2017.</li>
+<li>Shao et al. DeepSeekMath: Pushing the Limits of Mathematical
+Reasoning in Open Language Models. 2024.</li>
+<li>Qwen Team. Qwen3.5 model cards (Qwen3.5-0.8B/2B/4B).</li>
+</ol>
+<h2 id="appendix-a-pre-fix-vs-corrected-results">Appendix A. Pre-fix vs
+corrected results</h2>
+<p>The pre-fix numbers are retained only to explain the revision; they
+must not be mixed with the corrected results.</p>
+<table>
+<thead>
+<tr class="header">
+<th>metric</th>
+<th style="text-align: right;">pre-fix</th>
+<th style="text-align: right;">corrected</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>0.8B base xLAM-val</td>
+<td style="text-align: right;">64</td>
+<td style="text-align: right;">68</td>
+</tr>
+<tr class="even">
+<td>0.8B SFT xLAM-val</td>
+<td style="text-align: right;">76</td>
+<td style="text-align: right;">72</td>
+</tr>
+<tr class="odd">
+<td>0.8B SFT RL-val</td>
+<td style="text-align: right;">77</td>
+<td style="text-align: right;">75</td>
+</tr>
+<tr class="even">
+<td>0.8B SFT ToolShift</td>
+<td style="text-align: right;">74</td>
+<td style="text-align: right;"><strong>86</strong></td>
+</tr>
+<tr class="odd">
+<td>0.8B GRPO seed42 / seed43 ToolShift</td>
+<td style="text-align: right;">82.5 / 78.5</td>
+<td style="text-align: right;"><strong>89 / 80.5</strong></td>
+</tr>
+<tr class="even">
+<td>2B base / SFT xLAM-val</td>
+<td style="text-align: right;">74 / 83</td>
+<td style="text-align: right;">77 / 81</td>
+</tr>
+<tr class="odd">
+<td>4B base / SFT xLAM-val</td>
+<td style="text-align: right;">75 / 85</td>
+<td style="text-align: right;">78 / 84</td>
+</tr>
+<tr class="even">
+<td>0.8B / 2B / 4B base ToolShift</td>
+<td style="text-align: right;">80.5 / 80 / 84</td>
+<td style="text-align: right;">80.5 / 80 / 84</td>
+</tr>
+<tr class="odd">
+<td>2B / 4B SFT ToolShift</td>
+<td style="text-align: right;">88 / 90.5</td>
+<td style="text-align: right;">88 / 90.5</td>
+</tr>
+</tbody>
+</table>
+<p>The corrected 0.8B SFT−base ToolShift comparison is +5.5pp, 95% CI
+[1.5, 10.0], McNemar p≈0.019. The old “80.5→74, CI includes 0, p=0.072”
+claim is withdrawn.</p>
+<p><strong>Old-model control.</strong> The old 0.8B SFT checkpoint
+(<code>outputs/sft_08b_merged</code>) was evaluated on the corrected
+ToolShift data with the corrected schema; it still scores 74%. The newly
+trained 0.8B SFT scores 86%. Therefore the 74→86 change comes from
+retraining, not from merely re-scoring the old model.</p>
+<p><strong>Attribution limits.</strong> The current rerun does not
+include an ablation that separates type parsing, <code>items</code>, and
+required inference. In particular, the 74→86 shift cannot be attributed
+to required inference alone. Raw query/tool/answer labels and supervised
+token count are unchanged.</p>
+<h2 id="appendix-b-metric-definitions">Appendix B. Metric
+definitions</h2>
+<ul>
+<li><strong>format</strong>: whether the assistant emits parseable
+tool-call XML.</li>
+<li><strong>legal</strong>: every predicted call conforms to the schema
+and required fields.</li>
+<li><strong>tool-name exact / F1</strong>: whether predicted tool names
+match the gold calls.</li>
+<li><strong>strict exact</strong>: predicted calls exactly match the
+declared schema-typed gold calls.</li>
+<li><strong>semantic exact</strong>: predicted calls match after
+normalizing to the gold/API type, handling xLAM&#39;s declared-vs-gold type
+noise.</li>
+<li><strong>usable group (GRPO)</strong>: a prompt group with non-zero
+reward variance, hence a non-zero group-normalized advantage.</li>
+</ul>
+</body>
+</html>
