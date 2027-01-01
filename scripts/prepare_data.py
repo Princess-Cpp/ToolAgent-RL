@@ -38,6 +38,13 @@ def main() -> int:
     parser.add_argument("--val-size", type=int, default=100)
     parser.add_argument("--max-seq-len", type=int, default=2048)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--schema-variant",
+        choices=["legacy", "types", "required", "fixed"],
+        default="fixed",
+        help="legacy: old type+required; types: fixed types/items only; "
+        "required: fixed required only; fixed: both",
+    )
     args = parser.parse_args()
 
     from transformers import AutoTokenizer
@@ -69,7 +76,11 @@ def main() -> int:
         scanned += 1
         item = raw[index]
         try:
-            row = build_conversation(item, row_id=item.get("id", index))
+            row = build_conversation(
+                item,
+                row_id=item.get("id", index),
+                schema_variant=args.schema_variant,
+            )
         except ConversationBuildError as exc:
             skipped[str(exc)] += 1
             continue
@@ -128,6 +139,7 @@ def main() -> int:
         "raw_path": str(raw_path),
         "raw_items": len(raw),
         "tokenizer_path": str(args.tokenizer),
+        "schema_variant": args.schema_variant,
         "seed": args.seed,
         "max_sequence_length": args.max_seq_len,
         "requested_samples": args.num_samples,

@@ -228,3 +228,44 @@ def test_exact_metrics_match_name_and_arguments() -> None:
     assert metrics["legal_ok"]
     assert metrics["tool_name_exact"]
     assert metrics["tool_call_exact"]
+
+
+def test_schema_variants_isolate_type_and_required_components() -> None:
+    tools = [
+        {
+            "name": "variant_demo",
+            "description": "Variant behavior.",
+            "parameters": {
+                "req": {"type": "int"},
+                "optional_annotated": {"type": "int, optional"},
+                "array_annotated": {"type": "List[int]"},
+            },
+        }
+    ]
+
+    def converted(variant: str) -> dict:
+        return convert_tools(tools, schema_variant=variant)[0]["function"]["parameters"]
+
+    legacy = converted("legacy")
+    assert legacy["properties"]["req"]["type"] == "integer"
+    assert legacy["properties"]["optional_annotated"]["type"] == "string"
+    assert legacy["properties"]["array_annotated"]["type"] == "string"
+    assert "items" not in legacy["properties"]["array_annotated"]
+    assert legacy["required"] == []
+
+    types_only = converted("types")
+    assert types_only["properties"]["optional_annotated"]["type"] == "integer"
+    assert types_only["properties"]["array_annotated"] == {
+        "type": "array",
+        "items": {"type": "integer"},
+        "description": "",
+    }
+    assert types_only["required"] == []
+
+    required_only = converted("required")
+    assert required_only["properties"]["optional_annotated"]["type"] == "string"
+    assert required_only["required"] == ["req", "array_annotated"]
+
+    fixed = converted("fixed")
+    assert fixed["properties"]["optional_annotated"]["type"] == "integer"
+    assert fixed["required"] == ["req", "array_annotated"]

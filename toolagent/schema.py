@@ -13,6 +13,27 @@ import json
 import re
 from typing import Any
 
+SCHEMA_VARIANTS = {"legacy", "types", "required", "fixed"}
+
+LEGACY_TYPE_MAP = {
+    "str": "string",
+    "string": "string",
+    "text": "string",
+    "int": "integer",
+    "integer": "integer",
+    "float": "number",
+    "number": "number",
+    "double": "number",
+    "bool": "boolean",
+    "boolean": "boolean",
+    "list": "array",
+    "array": "array",
+    "dict": "object",
+    "object": "object",
+    "mapping": "object",
+}
+
+
 TYPE_MAP = {
     "str": "string",
     "string": "string",
@@ -67,6 +88,21 @@ def _is_required(spec: dict[str, Any]) -> bool:
     if "optional" in annotation or "default" in annotation:
         return False
     return True
+
+
+def _legacy_is_required(spec: dict[str, Any]) -> bool:
+    """Pre-fix required behavior: only an explicit truthy ``required`` counts."""
+    value = spec.get("required", False)
+    if isinstance(value, str):
+        return value.strip().lower() in {"true", "1", "yes", "required"}
+    return bool(value)
+
+
+def _legacy_json_type(raw: Any) -> str:
+    """Pre-fix type behavior: only exact, simple xLAM type names are mapped."""
+    if not isinstance(raw, str):
+        return "string"
+    return LEGACY_TYPE_MAP.get(raw.strip().lower(), "string")
 
 
 def _annotation_expression(raw: Any) -> str:
@@ -183,46 +219,92 @@ def _json_type(raw: Any) -> str:
     return _annotation_schema(raw).get("type", "string")
 
 
-def _parameter_schema(spec: Any) -> dict[str, Any]:
+def _parameter_schema(
+    spec: Any,
+    *,
+    legacy_types: bool = False,
+    legacy_required: bool = False,
+) -> dict[str, Any]:
     if not isinstance(spec, dict):
         return {"type": "string"}
-    type_schema = _annotation_schema(spec.get("type", "string"))
-    js_type = type_schema.get("type", "string")
-    prop: dict[str, Any] = {
-        "type": js_type,
-        **{key: value for key, value in type_schema.items() if key != "type"},
-        "description": str(spec.get("description", "")),
-    }
+    if legacy_types:
+        js_type = _legacy_json_type(spec.get("type", "string"))
+        prop: dict[str, Any] = {
+            "type": js_type,
+            "description": str(spec.get("description", "")),
+        }
+    else:
+        type_schema = _annotation_schema(spec.get("type", "string"))
+        js_type = type_schema.get("type", "string")
+        prop = {
+            "type": js_type,
+            **{key: value for key, value in type_schema.items() if key != "type"},
+            "description": str(spec.get("description", "")),
+        }
     for key in ("default", "enum", "minimum", "maximum"):
         if key in spec:
             prop[key] = spec[key]
     if js_type == "array":
         items = spec.get("items")
         if isinstance(items, str):
-            prop["items"] = _annotation_schema(items)
+            prop["items"] = (
+                {"type": _legacy_json_type(items)}
+                if legacy_types
+                else _annotation_schema(items)
+            )
         elif isinstance(items, dict):
             if "properties" in items:
-                prop["items"] = _object_schema(items)
+                prop["items"] = _object_schema(
+                    items,
+                    legacy_types=legacy_types,
+                    legacy_required=legacy_required,
+                )
             else:
-                prop["items"] = _parameter_schema(items)
+                prop["items"] = _parameter_schema(
+                    items,
+                    legacy_types=legacy_types,
+                    legacy_required=legacy_required,
+                )
         elif items is not None:
             prop["items"] = {}
     elif js_type == "object" and isinstance(spec.get("properties"), dict):
-        prop.update(_object_schema(spec))
+        prop.update(
+            _object_schema(
+                spec,
+                legacy_types=legacy_types,
+                legacy_required=legacy_required,
+            )
+        )
     return prop
 
 
-def _object_schema(spec: dict[str, Any]) -> dict[str, Any]:
+def _object_schema(
+    spec: dict[str, Any],
+    *,
+    legacy_types: bool = False,
+    legacy_required: bool = False,
+) -> dict[str, Any]:
     raw_properties = spec.get("properties")
     if not isinstance(raw_properties, dict):
         raw_properties = {}
     properties = {
-        str(name): _parameter_schema(param_spec)
+        str(name): _parameter_schema(
+            param_spec,
+            legacy_types=legacy_types,
+            legacy_required=legacy_required,
+        )
         for name, param_spec in raw_properties.items()
     }
     required: list[str] = []
     for name, param_spec in raw_properties.items():
-        if isinstance(param_spec, dict) and _is_required(param_spec):
+        if not isinstance(param_spec, dict):
+            continue
+        required_flag = (
+            _legacy_is_required(param_spec)
+            if legacy_required
+            else _is_required(param_spec)
+        )
+        if required_flag:
             required.append(str(name))
     explicit_required = spec.get("required")
     if isinstance(explicit_required, list):
@@ -232,19 +314,35 @@ def _object_schema(spec: dict[str, Any]) -> dict[str, Any]:
     return {"type": "object", "properties": properties, "required": required}
 
 
-def convert_tool(tool: Any) -> dict[str, Any] | None:
+def convert_tool(
+    tool: Any,
+    *,
+    schema_variant: str = "fixed",
+) -> dict[str, Any] | None:
+    if schema_variant not in SCHEMA_VARIANTS:
+        raise ValueError(f"unknown schema_variant: {schema_variant}")
     if not isinstance(tool, dict):
         return None
     name = tool.get("name")
     if not isinstance(name, str) or not name.strip():
         return None
+    legacy_types = schema_variant in {"legacy", "required"}
+    legacy_required = schema_variant in {"legacy", "types"}
     parameters = parse_jsonish(tool.get("parameters", {}))
     if not isinstance(parameters, dict):
         parameters = {}
     if "properties" in parameters:
-        schema = _object_schema(parameters)
+        schema = _object_schema(
+            parameters,
+            legacy_types=legacy_types,
+            legacy_required=legacy_required,
+        )
     else:
-        schema = _object_schema({"properties": parameters})
+        schema = _object_schema(
+            {"properties": parameters},
+            legacy_types=legacy_types,
+            legacy_required=legacy_required,
+        )
     return {
         "type": "function",
         "function": {
@@ -255,13 +353,19 @@ def convert_tool(tool: Any) -> dict[str, Any] | None:
     }
 
 
-def convert_tools(raw_tools: Any) -> list[dict[str, Any]]:
+def convert_tools(
+    raw_tools: Any,
+    *,
+    schema_variant: str = "fixed",
+) -> list[dict[str, Any]]:
+    if schema_variant not in SCHEMA_VARIANTS:
+        raise ValueError(f"unknown schema_variant: {schema_variant}")
     tools = parse_jsonish(raw_tools)
     if not isinstance(tools, list):
         return []
     converted: list[dict[str, Any]] = []
     for tool in tools:
-        converted_tool = convert_tool(tool)
+        converted_tool = convert_tool(tool, schema_variant=schema_variant)
         if converted_tool is not None:
             converted.append(converted_tool)
     return converted

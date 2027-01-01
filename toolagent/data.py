@@ -27,6 +27,7 @@ def build_conversation(
     *,
     row_id: Any = None,
     system_prompt: str = SYSTEM_PROMPT,
+    schema_variant: str = "fixed",
 ) -> dict[str, Any]:
     """Convert one raw xLAM item into a single-turn messages+tools row."""
     if not isinstance(item, dict):
@@ -34,7 +35,7 @@ def build_conversation(
     query = item.get("query")
     if not isinstance(query, str) or not query.strip():
         raise ConversationBuildError("empty_query")
-    tools = convert_tools(item.get("tools"))
+    tools = convert_tools(item.get("tools"), schema_variant=schema_variant)
     if not tools:
         raise ConversationBuildError("no_tools")
     tool_names = {tool["function"]["name"] for tool in tools}
@@ -89,6 +90,7 @@ def build_conversation(
             "raw_id": item.get("id"),
             "num_tools": len(tools),
             "num_calls": len(gold_calls),
+            "schema_variant": schema_variant,
         },
     }
 
