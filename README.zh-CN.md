@@ -2,7 +2,7 @@
 
 **可验证奖励下的工具调用后训练：SFT、RFT、DPO、GRPO 的单卡受控对比。**
 
-> **修订说明（2027-01-01）：** 本仓库的结果在审计 xLAM 工具 schema 转换器（类型解析、required 推断、数组 `items`）后重新生成。SFT 在三个规模上都提升了 ToolShift。原始 0.8B checkpoint 仍为 74，但新的 legacy-schema 重训为 84.5、fixed SFT 为 86；受控 2×2 消融发现 type/items 修复贡献 +2.5 个百分点，required 推断没有可测效应。因此历史 74→86 的差距不能只归因于 schema。审计、消融和归因局限见公开技术报告。
+> **修订说明（2027-01-01）：** 本仓库的结果在审计 xLAM 工具 schema 转换器（类型解析、required 推断、数组 `items`）后重新生成。SFT 在三个规模上都提升了 ToolShift。原始 0.8B checkpoint 仍为 74，但两个 seed 的 legacy-schema 重训为 84.5/85.0、fixed SFT 为 87/85；受控 2×2 消融发现 type/items 效应在 seed 42 为 +2.5 个百分点、seed 43 为 0.0（均值 +1.25），required 推断没有可测效应。type 效应对 seed 敏感；历史 74→86 的差距不能只归因于 schema。审计、消融和归因局限见公开技术报告。
 
 这是两阶段项目的 Phase 2；Phase 1 是 `ToolAgent-SFT`（报告：
 [`docs/PHASE1_SFT.md`](docs/PHASE1_SFT.md)）。Phase 1 代码已包含在本仓库，SFT baseline 在每组对比中复用。
@@ -25,7 +25,7 @@
 | 变为 `required` 的参数 | 92,168 / 362,482 | 25.43% |
 | 获得推断 `items` 的数组参数 | 22,196 / 26,447 | — |
 
-受控 0.8B 消融把 ToolShift 上的 +2.5pp 归因于 type/items，required 推断没有可测效应；这些转换统计不是性能效应。所有训练、reward 和评测都已使用修复后的数据重跑；旧 `outputs/` 仍保存在私有存储中作为审计材料，不用于下面的数字。
+受控 0.8B 消融发现 type/items 效应在 seed 42 为 +2.5pp、seed 43 为 0.0（均值 +1.25），required 推断没有可测效应；这些转换统计不是性能效应。所有训练、reward 和评测都已使用修复后的数据重跑；旧 `outputs/` 仍保存在私有存储中作为审计材料，不用于下面的数字。
 
 ## 研究问题
 
@@ -74,7 +74,7 @@ Verifier 是确定性的：格式硬门控、合法性、工具名 F1、参数�
 | 2B | 77 | 81 | 80 | 88 |
 | 4B | 78 | 84 | 84 | 90.5 |
 
-SFT 在**三个规模上都提升了 ToolShift**。0.8B 上，SFT−base 的 ToolShift 配对差异为 **+5.5pp，95% CI [1.5, 10.0]，McNemar p≈0.019**。旧 0.8B SFT 模型在修复后评测下仍是 74；新的 legacy-schema 重训为 84.5、fixed-schema SFT 为 86。受控 2×2 消融发现 type/items 修复贡献 +2.5pp、required 推断无可测效应；历史 74→86 的差距不是单纯的 schema 效应。
+SFT 在**三个规模上都提升了 ToolShift**。0.8B 上，SFT−base 的 ToolShift 配对差异为 **+5.5pp，95% CI [1.5, 10.0]，McNemar p≈0.019**。旧 0.8B SFT 模型在修复后评测下仍是 74；两个 seed 的 legacy-schema 重训为 84.5/85.0、fixed-schema SFT 为 87/85。受控 2×2 消融发现 type/items 效应在 seed 42 为 +2.5pp、seed 43 为 0.0（均值 +1.25），required 推断无可测效应；type 效应对 seed 敏感，历史 74→86 的差距不是单纯的 schema 效应。
 
 ### 2B 后训练方法网格（语义完全匹配）
 
@@ -107,7 +107,7 @@ SFT 在**三个规模上都提升了 ToolShift**。0.8B 上，SFT−base 的 Too
 
 ## 主要结论
 
-1. **旧 0.8B SFT 负迁移没有被新的同协议重训复现。** 原始 checkpoint 仍为 74，但新的 legacy 重训为 84.5、fixed SFT 为 86；SFT 在 0.8B/2B/4B 上都提升 ToolShift。2×2 消融显示 type/items +2.5pp、required 推断无效应，74→86 不能只归因于 schema。
+1. **旧 0.8B SFT 负迁移没有被新的同协议重训复现。** 原始 checkpoint 仍为 74，但两个 seed 的 legacy 重训为 84.5/85.0、fixed SFT 为 87/85；SFT 在 0.8B/2B/4B 上都提升 ToolShift。2×2 消融显示 type/items 效应 seed 42 为 +2.5pp、seed 43 为 0.0（均值 +1.25），required 推断无效应，74→86 不能只归因于 schema。
 2. **SFT-extra 是 2B 最强基线**；RFT/DPO 在部分 OOD 指标上有效，但没有超过它。
 3. **RL 不能稳定替代 SFT/数据。** 2B GRPO 没有 held-out 收益；0.8B GRPO 高度依赖 seed（ToolShift 89 对 80.5），均值低于 SFT。
 4. **没有单一 RL 方法稳定占优。** 修正后的表述是：SFT-extra 在 2B 上占优，RL 的收益依赖方法和 seed，不能概括成“RL 优于 SFT”。

@@ -5,10 +5,11 @@
 > **Revision note (2027-01-01):** the results in this repository were regenerated
 > after auditing the xLAM tool-schema converter (type parsing, required-field
 > inference, and array `items`). SFT now improves ToolShift at all three
-> scales. The original 0.8B checkpoint still scores 74, but a fresh
-> legacy-schema retraining scores 84.5 and fixed SFT 86; the controlled 2×2
-> ablation finds a +2.5pp type/items effect and no measurable required
-> inference effect. The historical 74→86 gap is therefore not solely a schema
+> scales. The original 0.8B checkpoint still scores 74, but two-seed fresh
+> legacy-schema retraining scores 84.5/85.0 and fixed SFT 87/85; the controlled
+> 2×2 ablation finds a type/items effect of +2.5pp at seed 42 and 0.0pp at seed
+> 43 (mean +1.25pp), and no measurable required inference effect. The type
+> effect is seed-sensitive; the historical 74→86 gap is not solely a schema
 > effect. See the public technical report for the audit, ablation, and
 > attribution limits.
 
@@ -39,8 +40,9 @@ On the 60k raw data this affects:
 | parameters becoming `required` | 92,168 / 362,482 | 25.43% |
 | array parameters receiving inferred `items` | 22,196 / 26,447 | — |
 
-The controlled 0.8B ablation attributes +2.5pp on ToolShift to type/items and
-finds no measurable required-inference effect; these conversion counts are not
+The controlled 0.8B ablation finds the type/items effect at +2.5pp in seed 42
+and 0.0pp in seed 43 (mean +1.25pp), and no measurable required-inference
+effect; these conversion counts are not
 performance effects. All training, reward and evaluation code was rerun on the
 fixed datasets; the old `outputs/` remain on private storage for audit and are
 not used for the numbers below.
@@ -110,10 +112,11 @@ not required for this single-GPU study.
 
 SFT improves ToolShift at **all three scales**. On 0.8B, SFT−base on ToolShift
 is **+5.5pp, 95% paired-bootstrap CI [1.5, 10.0], McNemar p≈0.019**. The old
-0.8B SFT model, re-evaluated under the fixed schema, still scores 74; a fresh
-legacy-schema retraining scores 84.5, and fixed-schema SFT 86. The controlled
-2×2 ablation finds +2.5pp for the type/items fix and no measurable effect for
-required inference; the historical 74→86 gap is not solely a schema effect.
+0.8B SFT model, re-evaluated under the fixed schema, still scores 74; two-seed
+fresh legacy-schema retraining scores 84.5/85.0, and fixed-schema SFT 87/85.
+The controlled 2×2 ablation finds the type/items effect at +2.5pp at seed 42
+and 0.0pp at seed 43 (mean +1.25pp), and no measurable effect for required
+inference; the historical 74→86 gap is not solely a schema effect.
 
 ### 2B post-training grid (semantic exact)
 

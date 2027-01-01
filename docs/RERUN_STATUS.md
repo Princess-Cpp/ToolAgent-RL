@@ -26,9 +26,10 @@ parameters receive inferred `items`. The assistant answers and supervised token
 count (71,780 train / 7,913 val) are unchanged.
 
 `required` is a heuristic inference, not a recovered ground-truth label. A
-controlled 2×2 0.8B ablation now separates the components: type/items +2.5pp
-on ToolShift, required inference no measurable effect; it is summarized in
-Section 6.4 of the public technical report.
+two-seed controlled 2×2 0.8B ablation separates the components: type/items
++2.5pp at seed 42 and 0.0pp at seed 43 (mean +1.25pp), required inference no
+measurable effect; it is summarized in Section 6.4 of the public technical
+report.
 
 ## 2. Corrected runs
 
@@ -79,12 +80,12 @@ McNemar **p≈0.019**.
 
 - The old 0.8B SFT ToolShift result was 74.
 - The old 0.8B SFT checkpoint, re-evaluated with the corrected schema and
-  ToolShift data, still scores 74; a fresh legacy-schema retraining scores
-  84.5, and fixed-schema SFT scores 86 (87 in the ablation replicate).
-- The controlled 2×2 ablation finds type/items +2.5pp, required inference 0.0,
-  and fixed = types. The historical 74→86 change is therefore not solely a
-  schema effect; the old 74 checkpoint is not reproduced by fresh legacy
-  retraining.
+  ToolShift data, still scores 74; fresh legacy-schema retraining scores
+  84.5/85.0 and fixed-schema SFT 87/85 across two seeds.
+- The two-seed controlled 2×2 ablation finds type/items +2.5/+0.0pp (mean
+  +1.25pp), required inference +0.0/+0.5pp (mean +0.25pp), and fixed = types.
+  The historical 74→86 change is therefore not solely a schema effect; the old
+  74 checkpoint is not reproduced by fresh legacy retraining.
 - The old scale-reversal claim is withdrawn: SFT improves ToolShift at all
   three scales.
 

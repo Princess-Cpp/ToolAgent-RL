@@ -19,21 +19,23 @@ is much smaller than the historical gap.
 
 ## Results
 
-All four conditions used the same 900/100 rows, seed 42, 50 steps, and
-learning rate 2e-5 (the fixed 0.8B SFT setting):
+All four conditions used the same 900/100 rows, 50 steps, and learning rate
+2e-5 (the fixed 0.8B SFT setting), at seeds 42 and 43:
 
-| condition | ToolShift | xLAM-val |
-|---|---:|---:|
-| `legacy` | 84.5 | 73.0 |
-| `types` | 87.0 | 73.0 |
-| `required` | 84.5 | 72.0 |
-| `fixed` | 87.0 | 72.0 |
+| condition | ToolShift seed42 | ToolShift seed43 | mean | xLAM mean |
+|---|---:|---:|---:|---:|
+| `legacy` | 84.5 | 85.0 | 84.75 | 73.0 |
+| `types` | 87.0 | 85.0 | 86.0 | 73.5 |
+| `required` | 84.5 | 85.5 | 85.0 | 73.0 |
+| `fixed` | 87.0 | 85.0 | 86.0 | 72.5 |
 
-On ToolShift, `types`−`legacy` is +2.5pp (95% CI [0.5, 5.0], exact McNemar
-p≈0.0625); `required`−`legacy` is 0.0; `fixed`−`types` is 0.0. The old 74
-checkpoint is not reproduced by fresh legacy retraining (84.5). The fresh fixed
-model is 87, versus the report's 86. The component effect is therefore small
-and borderline, and required inference has no measurable effect here.
+At seed 42, `types`−`legacy` is +2.5pp (95% CI [0.5, 5.0], exact McNemar
+p≈0.0625); at seed 43 it is 0.0pp (95% CI [−1.5, 1.5], p=1.0). The two-seed
+mean difference is +1.25pp. `required`−`legacy` is 0.0/+0.5pp (mean +0.25);
+`fixed`−`types` is 0.0 at both seeds. The type/items effect is therefore
+seed-sensitive and not robust, while required inference has no measurable
+effect. The old 74 checkpoint is not reproduced by either fresh legacy seed
+(84.5/85.0).
 
 ## Factorial conditions
 
@@ -125,16 +127,17 @@ Secondary endpoints:
 
 ## Observed interpretation
 
-- `required` alone does not move ToolShift (84.5, same as legacy); required
-  inference has no measurable effect in this protocol.
-- `types` alone reaches 87.0, equal to `fixed`; type/items parsing accounts for
-  the +2.5pp.
+- `required` alone does not move ToolShift (84.5/85.5 vs legacy 84.5/85.0);
+  required inference has no measurable effect in this protocol.
+- `types` alone reaches 87.0/85.0 vs fixed 87.0/85.0; type/items gives +2.5pp
+  at seed 42 but 0.0pp at seed 43 (mean +1.25pp), so the effect is not robust.
 - `fixed` does not exceed `types`; there is no additional interaction gain.
-- On xLAM-val there is no gain (legacy 73.0, fixed 72.0).
-- The old 74 checkpoint is not reproduced by fresh legacy retraining (84.5), so
-  the historical 74→86 gap is not a clean schema effect.
+- On xLAM-val there is no gain (means legacy 73.0, fixed 72.5).
+- The old 74 checkpoint is not reproduced by fresh legacy retraining
+  (84.5/85.0), so the historical 74→86 gap is not a clean schema effect.
 
-The public report now includes the ablation and the old-checkpoint caveat. Do
+The public report now includes the two-seed ablation and the old-checkpoint
+caveat. Do
 not attribute the historical 74→86 gap to `required` or to the schema fix alone.
 
 ## Cost and priority

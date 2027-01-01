@@ -4,7 +4,7 @@
 **范围：** 单卡 24GB 上的工具调用后训练（Qwen3.5-0.8B/2B/4B）  
 **重要说明：** 本报告取代 2026-12-27 的旧结果。下面所有数字都是在修复工具 schema 转换器后，重建数据并重新训练/评测得到的。
 
-**schema 组件更正（2027-01-01）：** 受控 2×2 消融显示 type/items 解析在 0.8B ToolShift 上贡献 +2.5 个百分点，required 推断没有可测效应。原始 74 checkpoint 无法由新的 legacy-schema 重训复现（84.5）。因此下面第 6.1 节和附录 A 中把 74→86 归因于 schema 的结论已被取代；见 [`PUBLIC_TECHNICAL_REPORT.zh-CN.md`](docs/arxiv/PUBLIC_TECHNICAL_REPORT.zh-CN.md)。
+**schema 组件更正（2027-01-01）：** 双 seed 受控 2×2 消融显示 type/items 解析在 0.8B ToolShift 上 seed 42 贡献 +2.5 个百分点、seed 43 为 0.0（均值 +1.25），required 推断没有可测效应。原始 74 checkpoint 无法由新的 legacy-schema 重训复现（84.5/85.0）。因此下面第 6.1 节和附录 A 中把 74→86 归因于 schema 的结论已被取代；见 [`PUBLIC_TECHNICAL_REPORT.zh-CN.md`](docs/arxiv/PUBLIC_TECHNICAL_REPORT.zh-CN.md)。
 
 ## 摘要
 
@@ -136,7 +136,7 @@ ToolShift 配对比较：
 
 ### 6.1 旧的负迁移结果及其有限的 schema 归因
 
-旧报告声称 SFT 在 0.8B 把 ToolShift 从 80.5 降到 74，而 2B/4B 提升。旧 0.8B SFT checkpoint 在修复后评测下仍为 74，而新的 SFT 在 legacy schema 下为 84.5、fixed schema 下为 86（消融复现为 87）。因此旧的规模反转结论作为一般结果撤回，但旧 checkpoint 无法由新的 legacy 重训复现。受控 2×2 消融发现 type/items +2.5 个百分点、required 推断 0.0；74→86 的差距不能只归因于 schema。
+旧报告声称 SFT 在 0.8B 把 ToolShift 从 80.5 降到 74，而 2B/4B 提升。旧 0.8B SFT checkpoint 在修复后评测下仍为 74，而新的 SFT 在 legacy schema 下为 84.5/85.0、fixed schema 下为 87/85（两个 seed）。因此旧的规模反转结论作为一般结果撤回，但旧 checkpoint 无法由新的 legacy 重训复现。双 seed 受控 2×2 消融发现 type/items 效应 seed 42 为 +2.5 个百分点、seed 43 为 0.0（均值 +1.25），required 推断 0.0/+0.5（均值 +0.25）；74→86 的差距不能只归因于 schema。
 
 ### 6.2 数据基线很强
 
@@ -213,13 +213,13 @@ ToolShift 配对比较：
 
 ### A.3 对照：旧模型用修复后评测
 
-为区分“重新评测”与“重新训练”，旧 0.8B SFT checkpoint（`outputs/sft_08b_merged`）在修复后的 ToolShift 数据和 schema 下重新评测，仍是 **74%**；新的 legacy-schema 重训为 **84.5%**，fixed-schema SFT 为 **86%**（消融复现为 87%）。因此历史 74→86 比较混合了旧 checkpoint 和新训练 run，不能读成 schema-only 效应。
+为区分“重新评测”与“重新训练”，旧 0.8B SFT checkpoint（`outputs/sft_08b_merged`）在修复后的 ToolShift 数据和 schema 下重新评测，仍是 **74%**；新的 legacy-schema 重训为 **84.5/85.0%**，fixed-schema SFT 为 **87/85%**（两个 seed）。因此历史 74→86 比较混合了旧 checkpoint 和新训练 run，不能读成 schema-only 效应。
 
 ### A.4 能归因和不能归因的部分
 
 - **明确修好**：`int, optional`、`List[...]`、`Tuple[...]`、`Dict[...]` 的解析，以及 required/items 的转换；10 项单测通过。
 - **随修复协议改变**：prompt 的工具 schema、legality/reward、训练输入，以及因此训练出的模型。
-- **受控 2×2 消融**：ToolShift 上 type/items +2.5pp、required 推断 0.0；fixed 等于 types。旧 74 checkpoint 无法由新的 legacy 重训复现（84.5）；历史 74→86 不是单纯的 schema 效应。
+- **双 seed 受控 2×2 消融**：ToolShift 上 type/items 效应 seed 42 为 +2.5pp、seed 43 为 0.0（均值 +1.25）；required 推断 +0.0/+0.5（均值 +0.25）；fixed 等于 types。旧 74 checkpoint 无法由新的 legacy 重训复现（84.5/85.0）；历史 74→86 不是单纯的 schema 效应。
 - **没有修**：xLAM 本身的 declared type 与 gold type 不一致；仍然分别报告 strict 和 semantic exact。
 - **没有改**：raw query/tool/answer 标签；被监督 token 数不变。
 

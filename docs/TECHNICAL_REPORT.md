@@ -22,8 +22,9 @@ Under the corrected protocol, SFT improves the held-out ToolShift-200 set at
 all three scales: 0.8B 80.5→86, 2B 80→88, and 4B 84→90.5 (semantic exact). On
 0.8B, the paired SFT−base difference is +5.5pp (95% CI [1.5, 10.0], McNemar
 p≈0.019). The original pre-fix 0.8B checkpoint still scores 74 under the
-corrected evaluation. However, a fresh legacy-schema retraining reaches 84.5,
-so the historical 74→86 gap cannot be attributed to the schema fix alone.
+corrected evaluation. However, fresh legacy-schema retraining reaches 84.5 and
+85.0 across two seeds, while fixed-schema retraining reaches 87 and 85; the
+historical 74→86 gap cannot be attributed to the schema fix alone.
 
 At 2B, the strongest single method on all three evaluation sets is SFT-extra
 (gold-data continuation SFT), which adds gold answers for the 500 RL prompts:
@@ -31,18 +32,21 @@ At 2B, the strongest single method on all three evaluation sets is SFT-extra
 xLAM-val/RL-val/ToolShift. RFT (81/82/90.5) and DPO (80/80/90.5) improve
 ToolShift but do not beat SFT-extra; 2B GRPO has no held-out gain (9/30 usable
 groups). At 0.8B, GRPO is seed-sensitive: its two seeds reach 89 and 80.5 on
-ToolShift, with mean 84.75 below SFT's 86. A controlled 2×2 schema ablation at
-0.8B separates type/items parsing from required inference. Against a fresh
-legacy-schema retraining baseline (84.5), fixing type annotations and `items`
-yields 87.0 (+2.5pp, 95% CI [0.5, 5.0], exact McNemar p≈0.0625); required
-inference alone yields 84.5, and adding it to the type/items fix changes
-nothing. xLAM-val shows no corresponding gain (73.0 legacy vs 72.0 fixed). The
-data remain consistent with **no stable RL gain**: in this small, single-turn
-regime, gold-data baselines and schema auditing matter more than the choice
-among RL methods. The report documents the corrected numbers, the
-pre-fix/corrected audit, the component ablation, and the limitations that
-prevent a stronger claim. It is not a method paper and does not claim that RL
-improves tool calling in general.
+ToolShift, with mean 84.75 below SFT's 86. A controlled two-seed 2×2 schema
+ablation at 0.8B separates type/items parsing from required inference. At
+seed 42, fixing type annotations and `items` yields 87.0 vs 84.5 legacy
+(+2.5pp, 95% CI [0.5, 5.0], exact McNemar p≈0.0625); at seed 43 it yields
+85.0 vs 85.0 (0.0pp, 95% CI [−1.5, 1.5], p=1.0). The two-seed mean difference
+is +1.25pp. Required inference alone yields 84.5 and 85.5 (mean +0.25pp), and
+adding it to the type/items fix changes nothing. The type effect is therefore
+not stable across seeds. xLAM-val means show no corresponding gain
+(73.0/73.5/73.0/72.5 for legacy/types/required/fixed). The data remain
+consistent with **no stable RL gain**: in this small, single-turn regime,
+gold-data baselines and schema auditing matter more than the choice among RL
+methods. The report documents the corrected numbers, the pre-fix/corrected
+audit, the two-seed component ablation, and the limitations that prevent a
+stronger claim. It is not a method paper and does not claim that RL improves
+tool calling in general.
 
 **Keywords:** tool calling, verifier-based RL, GRPO, DPO, data quality,
 schema auditing, reproducibility, no stable RL gain
@@ -71,24 +75,24 @@ that the original pipeline did not correctly parse the public dataset's
 non-standard type annotations, inferred almost all parameters as optional, and
 omitted array `items`. After correcting the converter and rerunning the
 experiments, the original 0.8B checkpoint still scores 74 under the corrected
-evaluation, but fresh SFT runs score 84.5 (legacy schema) and 87 (fixed
-schema). The original negative-transfer claim is therefore withdrawn as a
-general result; at the same time, the old 74 checkpoint is not reproduced by a
-fresh legacy retraining, so the 74→86 gap cannot be attributed to the schema
-fix alone.
+evaluation, but fresh SFT runs score 84.5/85.0 (legacy schema) and 87.0/85.0
+(fixed schema) across two seeds. The original negative-transfer claim is
+therefore withdrawn as a general result; at the same time, the old 74
+checkpoint is not reproduced by fresh legacy retraining, so the 74→86 gap
+cannot be attributed to the schema fix alone.
 
 The report has three contributions:
 
-1. **A schema-audit finding with a modest, controlled consequence.** The
+1. **A schema-audit finding with a small, seed-sensitive consequence.** The
    converter affected 18.33% of parameter types and 25.43% of required flags,
-   and changed the prompt and verifier. A 2×2 component ablation shows that
-   the type/items fix accounts for +2.5pp on 0.8B ToolShift, while required
-   inference has no measurable effect; the historical 74→86 gap is not
-   reproduced by a fresh legacy retraining.
+   and changed the prompt and verifier. A two-seed 2×2 component ablation
+   gives a type/items effect of +2.5pp at seed 42 and 0.0pp at seed 43 (mean
+   +1.25pp), while required inference has no measurable effect; the historical
+   74→86 gap is not reproduced by fresh legacy retraining.
 2. **A corrected controlled comparison.** This report provides paired
    statistics for SFT at 0.8B/2B/4B, a 2B grid including
-   SFT-extra/RFT/DPO/GRPO, two seeds of 0.8B GRPO, and the 0.8B schema
-   component ablation.
+   SFT-extra/RFT/DPO/GRPO, two seeds of 0.8B GRPO, and a two-seed 0.8B
+   schema component ablation.
 3. **No stable RL gain, stated carefully.** With corrected data, gold-data
    SFT-extra is the strongest 2B baseline; 2B GRPO has no held-out gain; 0.8B
    GRPO is seed-sensitive. This report does not claim that RL is useless or
@@ -249,10 +253,11 @@ SFT improves ToolShift at all three scales. The 0.8B SFT−base paired
 difference on ToolShift is **+5.5pp**, 95% CI **[1.5, 10.0]**, McNemar
 **p≈0.019**. The old 0.8B SFT checkpoint, re-evaluated with the corrected
 schema and ToolShift data, still scores 74; the newly trained fixed-schema
-0.8B SFT scores 86, and a fresh replicate in the component ablation scores
-87. A fresh legacy-schema retraining scores 84.5 (Section 6.4). The historical
-74→86 gap therefore contains a large run-specific component and cannot be
-attributed to the schema fix alone.
+0.8B SFT scores 86, with component-ablation replicates 87 (seed 42) and 85
+(seed 43), mean 86. Fresh legacy-schema retraining scores 84.5 (seed 42) and
+85.0 (seed 43), mean 84.75 (Section 6.4). The historical 74→86 gap therefore
+contains a large run-specific component and cannot be attributed to the schema
+fix alone.
 
 ### 6.2 2B post-training grid
 
@@ -297,26 +302,27 @@ RL-val/xLAM do not improve over SFT. Group statistics are 16/50 (32%) and
 ### 6.4 Schema component ablation at 0.8B
 
 To separate the converter's two changes, four 0.8B SFT models were trained
-from the same base with identical rows, seed 42, 50 steps, and learning rate
-2e-5 (the rate used by the report's fixed 0.8B SFT). Only the tool conversion
-differed:
+from the same base with identical rows, 50 steps, and learning rate 2e-5 (the
+rate used by the report's fixed 0.8B SFT), once at seed 42 and once at seed
+43. Only the tool conversion differed:
 
-| condition | type/items | required | ToolShift | xLAM-val |
-|---|---|---:|---:|---:|
-| legacy | old | old | 84.5 | 73.0 |
-| types | fixed | old | **87.0** | 73.0 |
-| required | old | fixed | 84.5 | 72.0 |
-| fixed | fixed | fixed | **87.0** | 72.0 |
+| condition | type/items | required | ToolShift seed42 | ToolShift seed43 | mean | xLAM mean |
+|---|---|---|---:|---:|---:|---:|
+| legacy | old | old | 84.5 | 85.0 | 84.75 | 73.0 |
+| types | fixed | old | **87.0** | 85.0 | 86.0 | 73.5 |
+| required | old | fixed | 84.5 | 85.5 | 85.0 | 73.0 |
+| fixed | fixed | fixed | **87.0** | 85.0 | 86.0 | 72.5 |
 
-On ToolShift, `types` minus `legacy` is **+2.5pp** (95% CI [0.5, 5.0];
-exact McNemar p≈0.0625); `required` minus `legacy` is 0.0pp; `fixed` minus
-`types` is 0.0pp. The type/items fix therefore accounts for the small,
-borderline gain in this protocol, while required inference alone has no
-measurable effect. On xLAM-val there is no corresponding gain (73.0 legacy
-vs 72.0 fixed). The fresh fixed model scores 87 rather than the report's 86;
-this one-prompt-level difference is recorded rather than normalized away.
-The 74-point original checkpoint is not reproduced by the fresh legacy run;
-this is discussed in Section 7.1.
+At seed 42, `types` minus `legacy` is **+2.5pp** (95% CI [0.5, 5.0], exact
+McNemar p≈0.0625); at seed 43 it is 0.0pp (95% CI [−1.5, 1.5], p=1.0). The
+two-seed mean difference is **+1.25pp**. `required` minus `legacy` is 0.0pp
+at seed 42 and +0.5pp at seed 43 (mean +0.25pp); `fixed` minus `types` is 0.0
+at both seeds. The type/items effect is therefore **seed-sensitive and not
+robust**, while required inference has no measurable effect. On xLAM-val the
+two-seed means show no corresponding gain (73.0/73.5/73.0/72.5). The fixed
+models average 86.0, matching the report's 0.8B SFT score; the 74-point
+original checkpoint is not reproduced by either fresh legacy seed and is
+discussed in Section 7.1.
 
 ## 7. Analysis
 
@@ -324,20 +330,22 @@ this is discussed in Section 7.1.
 
 The pre-fix report claimed that SFT reduced ToolShift at 0.8B while 2B/4B
 improved. The old 0.8B SFT checkpoint still scores 74 under the corrected
-evaluation, but fresh SFT models reach 84.5 (legacy schema) and 86 (fixed;
-87 in the ablation replicate). The old checkpoint is therefore a low outlier
-relative to the current training pipeline. Because the old and fresh legacy runs use the same 900
-rows (identical messages, tools, and gold calls), the 74→84.5 difference is
-not explained by the schema change; it is likely a training-run/seed or
-historical-environment effect, which this report does not resolve.
+evaluation, but fresh SFT models reach 84.5/85.0 (legacy schema) and 87/85
+(fixed schema) across two seeds. The old checkpoint is therefore a low outlier
+relative to the current training pipeline. Because the old and fresh legacy
+runs use the same 900 rows (identical messages, tools, and gold calls), the
+74→84.5 difference is not explained by the schema change; it is likely a
+training-run/seed or historical-environment effect, which this report does not
+resolve.
 
-The controlled 2×2 ablation in Section 6.4 gives a much smaller schema effect:
-type/items +2.5pp and required inference 0.0pp on ToolShift. Thus the 74→86
-comparison overstates the schema contribution. The schema audit remains
-methodologically important, but it should be described as changing the prompt
-and verifier—not as the sole cause of a twelve-point swing. A negative-transfer
-claim needs both a schema/data audit and a same-protocol retraining control,
-not only re-scoring of the old checkpoint.
+The controlled two-seed 2×2 ablation in Section 6.4 gives a small,
+seed-sensitive schema effect: type/items +2.5pp at seed 42 and 0.0pp at seed
+43 (mean +1.25pp), while required inference is +0.0/+0.5pp (mean +0.25pp).
+Thus the 74→86 comparison overstates the schema contribution. The schema audit
+remains methodologically important, but it should be described as changing the
+prompt and verifier—not as the sole cause of a twelve-point swing. A
+negative-transfer claim needs both a schema/data audit and a same-protocol
+retraining control, not only re-scoring of the old checkpoint.
 
 ### 7.2 Data baselines are strong
 
@@ -378,13 +386,14 @@ useless, but it sets a high baseline that RL must beat.
 6. **No learned reward-model baseline.** This is a deterministic-verifier
    study, not a verifier-vs-learned-RM comparison.
 7. **Old-checkpoint anomaly.** The original 0.8B SFT checkpoint remains at 74,
-   while fresh legacy retraining reaches 84.5. The cause is not resolved; a
-   training-run/seed effect is plausible, but no multi-seed SFT ablation was
-   run.
-8. **Ablation scope.** The component ablation is 0.8B-only, single-seed, and
-   its type effect is borderline (p≈0.0625). It uses the fixed 0.8B SFT
-   learning rate 2e-5; an exploratory run at 2e-4 showed no variant
-   differences. The ablation does not establish generality across scales.
+   while fresh legacy retraining reaches 84.5 and 85.0 across two seeds. The
+   cause is not resolved; a training-run/seed or historical-environment effect
+   is plausible.
+8. **Ablation scope.** The two-seed component ablation is 0.8B-only and gives
+   +2.5pp at seed 42 but 0.0pp at seed 43 (mean +1.25pp); the type effect is
+   not robust. It uses the fixed 0.8B SFT learning rate 2e-5; an exploratory
+   run at 2e-4 showed no variant differences. The ablation does not establish
+   generality across scales.
 9. **Artifact scope.** The public repository contains code, documentation, and a
    small ToolShift split; full data, weights, and logs are on private storage.
    A full independent reproduction requires access to those artifacts.
@@ -416,10 +425,10 @@ This report documents a corrected verifier-based post-training comparison for
 tool-calling LLMs and a scoped negative finding: with corrected xLAM schema
 handling, SFT improves ToolShift at all three scales, SFT-extra is the
 strongest 2B baseline, 2B GRPO has no held-out gain, and 0.8B GRPO is
-seed-sensitive. The component ablation sharpens the schema lesson: the
-type/items fix accounts for +2.5pp on 0.8B ToolShift, required inference has
-no measurable effect, and the original 74 checkpoint is not reproduced by
-fresh legacy retraining. The most important methodological lesson is that a
+seed-sensitive. The two-seed component ablation sharpens the schema lesson:
+the type/items fix gives +2.5pp at seed 42 but 0.0pp at seed 43 (mean
++1.25pp), required inference has no measurable effect, and the original 74
+checkpoint is not reproduced by fresh legacy retraining. The most important methodological lesson is that a
 schema-conversion change must be followed by a controlled retraining
 comparison, not only by re-scoring an old checkpoint. Gold-data baselines can
 also be stronger than the RL methods being compared. This work is therefore
@@ -460,15 +469,17 @@ is withdrawn.
 **Old-model control.** The old 0.8B SFT checkpoint
 (`outputs/sft_08b_merged`) was evaluated on the corrected ToolShift data with
 the corrected schema; it still scores 74%. The newly trained fixed-schema SFT
-scores 86 (and 87 in the ablation replicate), while a fresh legacy-schema
-retraining scores 84.5. The 74→86 comparison therefore mixes the old checkpoint
-with a new run and cannot be read as a schema-only effect.
+scores 86 (ablation seeds 87 and 85, mean 86), while fresh legacy-schema
+retraining scores 84.5 and 85.0 (mean 84.75). The 74→86 comparison therefore
+mixes the old checkpoint with a new run and cannot be read as a schema-only
+effect.
 
-**Component ablation.** The 2×2 ablation in Section 6.4 gives: legacy 84.5,
-types 87.0, required 84.5, fixed 87.0 on ToolShift. The type/items fix is
-+2.5pp (p≈0.0625); required inference has no measurable effect. Raw
-query/tool/answer labels and supervised token count are unchanged. The old 74
-checkpoint is not reproduced by fresh legacy retraining; the cause remains
+**Component ablation.** The two-seed 2×2 ablation in Section 6.4 gives, on
+ToolShift: legacy 84.5/85.0, types 87.0/85.0, required 84.5/85.5, fixed
+87.0/85.0 for seeds 42/43. The type/items effect is +2.5pp at seed 42 and
+0.0pp at seed 43 (mean +1.25pp); required inference has no measurable effect.
+Raw query/tool/answer labels and supervised token count are unchanged. The old
+74 checkpoint is not reproduced by fresh legacy retraining; the cause remains
 unresolved.
 
 ## Appendix B. Metric definitions
