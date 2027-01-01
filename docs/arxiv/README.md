@@ -12,7 +12,7 @@ It is a **technical report / preprint**, not a peer-reviewed paper.
 | `AUTHOR_INFO.md` | author block and LaTeX author snippet |
 | `PUBLIC_TECHNICAL_REPORT.pdf` | path-sanitized public PDF (8 pages) |
 | `PUBLIC_TECHNICAL_REPORT.md` | the public Markdown source |
-| `PUBLIC_TECHNICAL_REPORT.zh-CN.pdf` | Chinese reading copy (7 pages) |
+| `PUBLIC_TECHNICAL_REPORT.zh-CN.pdf` | Chinese reading copy (8 pages) |
 | `PUBLIC_TECHNICAL_REPORT.zh-CN.md` | Chinese Markdown source |
 
 The Chinese version is a reading copy only; the arXiv submission uses the

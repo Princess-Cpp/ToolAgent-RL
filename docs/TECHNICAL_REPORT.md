@@ -211,6 +211,14 @@ model copy. Rollouts use Hugging Face generation; vLLM is not used.
 DPO: 20 steps. GRPO: 2B G=8, 30 steps; 0.8B G=16, 50 steps with seeds 42 and
 43. All training and evaluation used one 24GB GPU.
 
+**Validation/test roles.** xLAM-val is the validation split: SFT computes
+validation loss on it, and the current training code does not implement
+best-checkpoint selection from it; the reported SFT models use fixed step
+budgets. xLAM-val is therefore reported as validation, not as an untouched test
+set. RL-val and ToolShift-200 are the held-out test sets. If either is later
+used for checkpoint, hyperparameter, or seed selection, it must also be treated
+as validation.
+
 ## 5. Evaluation protocol
 
 Greedy decoding, `max_new_tokens=256`, batch size 4 for the corrected runs.
@@ -380,6 +388,10 @@ useless, but it sets a high baseline that RL must beat.
 9. **Artifact scope.** The public repository contains code, documentation, and a
    small ToolShift split; full data, weights, and logs are on private storage.
    A full independent reproduction requires access to those artifacts.
+10. **Validation role of xLAM-val.** xLAM-val is the SFT validation split used
+    for val-loss monitoring; its scores are validation metrics, not clean final
+    test results. Final test claims use RL-val and ToolShift-200; if those are
+    used for model selection, they must also be treated as validation.
 
 ## 9. Reproducibility and artifacts
 

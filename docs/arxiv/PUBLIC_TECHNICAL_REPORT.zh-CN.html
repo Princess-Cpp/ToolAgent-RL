@@ -357,6 +357,12 @@ vLLM。</p>
 <p><strong>预算。</strong> SFT：0.8B/4B 50 步，2B 100
 步。SFT-extra/RFT：50 步。DPO：20 步。GRPO：2B 为 G=8、30 步；0.8B 为
 G=16、50 步，seed 42 和 43。全部训练和评测使用单卡 24GB。</p>
+<p><strong>验证/测试角色。</strong> xLAM-val 是 validation split：SFT
+在它上面计算 validation loss；当前训练代码不按它选择最佳
+checkpoint，报告中的 SFT 使用固定步数。因此 xLAM-val
+只作为验证指标报告，不是 untouched test set。RL-val 和 ToolShift-200 是
+held-out test sets；如果其中任何一个也被用于 checkpoint、超参数或 seed
+选择，它同样应按 validation 处理。</p>
 <h2 id="5-评测协议">5. 评测协议</h2>
 <p>Greedy decoding，<code>max_new_tokens=256</code>，修复后的运行 batch
 size 4。&quot;semantic exact&quot; 是既有的 <code>tool_call_exact_semantic</code>
@@ -657,6 +663,11 @@ verifier 研究，不是 verifier 与 learned RM 的对比。</li>
 <li><strong>Artefact 范围。</strong> 公开仓库包含代码、文档和小型
 ToolShift
 划分；完整数据、权重和日志在私有存储。完整独立复现需要访问这些产物。</li>
+<li><strong>xLAM-val 的验证角色。</strong> xLAM-val 是 SFT validation
+split，用于 val-loss
+监控；它的分数是验证指标，不是干净的最终测试结果。最终测试结论使用
+RL-val 和 ToolShift-200；如果它们也被用于模型选择，就同样应按 validation
+处理。</li>
 </ol>
 <h2 id="9-复现与产物">9. 复现与产物</h2>
 <ul>

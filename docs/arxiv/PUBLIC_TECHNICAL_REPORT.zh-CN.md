@@ -103,6 +103,8 @@ RFT 使用 814 条过滤轨迹；DPO 使用 90 对。GRPO 通过 `model.disable_
 
 **预算。** SFT：0.8B/4B 50 步，2B 100 步。SFT-extra/RFT：50 步。DPO：20 步。GRPO：2B 为 G=8、30 步；0.8B 为 G=16、50 步，seed 42 和 43。全部训练和评测使用单卡 24GB。
 
+**验证/测试角色。** xLAM-val 是 validation split：SFT 在它上面计算 validation loss；当前训练代码不按它选择最佳 checkpoint，报告中的 SFT 使用固定步数。因此 xLAM-val 只作为验证指标报告，不是 untouched test set。RL-val 和 ToolShift-200 是 held-out test sets；如果其中任何一个也被用于 checkpoint、超参数或 seed 选择，它同样应按 validation 处理。
+
 ## 5. 评测协议
 
 Greedy decoding，`max_new_tokens=256`，修复后的运行 batch size 4。"semantic exact" 是既有的 `tool_call_exact_semantic` 指标，不是新指标；"held-out semantic exact" 指在未参与训练的评估集上计算的同一指标：xLAM-val 是 SFT validation split，RL-val 和 ToolShift-200 是 held-out test sets。xLAM-val 的数字是验证指标，不是 untouched test 结果。同时报告 format、legality、tool-name exact/F1、参数字段准确率、组内 reward 方差和可用组比例。
@@ -198,6 +200,7 @@ pre-fix 报告声称 SFT 在 0.8B 降低了 ToolShift，而 2B/4B 提升。旧 0
 7. **旧 checkpoint 异常。** 原始 0.8B SFT checkpoint 仍为 74，而新的 legacy 重训为 84.5。原因尚未解决；训练 run/seed 效应是可能的，但没有运行多个 seed 的 SFT 消融。
 8. **消融范围。** 组件消融仅限 0.8B、单 seed，type 效应是边际的（p≈0.0625）。它使用固定 0.8B SFT 的学习率 2e-5；2e-4 的探索性运行未显示变体差异。该消融不能证明跨规模的一般性。
 9. **Artefact 范围。** 公开仓库包含代码、文档和小型 ToolShift 划分；完整数据、权重和日志在私有存储。完整独立复现需要访问这些产物。
+10. **xLAM-val 的验证角色。** xLAM-val 是 SFT validation split，用于 val-loss 监控；它的分数是验证指标，不是干净的最终测试结果。最终测试结论使用 RL-val 和 ToolShift-200；如果它们也被用于模型选择，就同样应按 validation 处理。
 
 ## 9. 复现与产物
 
