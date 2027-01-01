@@ -8,7 +8,7 @@
 
 ## 摘要
 
-我们研究工具调用语言模型的后训练：SFT、verifier 过滤的自训练（RFT）、DPO 和 GRPO。旧版本使用的转换器会误读 xLAM 的类型标注，并且错误推断 required 字段。修复类型解析、数组 `items` 和 required 推断后，我们重建 SFT/RL 数据，在 0.8B/2B/4B 上重跑了全部 SFT、RFT、DPO 和 GRPO。
+本报告研究工具调用语言模型的后训练：SFT、verifier 过滤的自训练（RFT）、DPO 和 GRPO。旧版本使用的转换器会误读 xLAM 的类型标注，并且错误推断 required 字段。修复类型解析、数组 `items` 和 required 推断后，重建了 SFT/RL 数据，并在 0.8B/2B/4B 上重跑了全部 SFT、RFT、DPO 和 GRPO。
 
 修复后的结果改变了旧报告的核心结论：
 
@@ -107,7 +107,7 @@ McNemar p ≈ 0.019
 | GRPO（G=8，30 步） | 80 | 81 | 88 |
 
 - SFT-extra 是 2B 上三个评估集都最强的单一方法。
-- RFT/DPO 相比 SFT 提升 ToolShift，但没有超过 SFT-extra，且 xLAM 不升或略降。
+- RFT/DPO 相比 SFT 提升 ToolShift，但没有超过 SFT-extra；RFT 的 xLAM 与 SFT 持平（81 vs 81），DPO 降至 80。
 - 2B GRPO 只有 9/30 可用组（mean reward 0.8904），没有 held-out 增益。
 - RFT 使用 814 条过滤轨迹；DPO 使用 90 对。
 
@@ -145,7 +145,7 @@ ToolShift 配对比较：
 ### 6.3 RL 并不总是更好
 
 - 2B GRPO 的组内奖励稀疏：只有 9/30 步有可用组，且 held-out 指标没有提升。
-- RFT/DPO 可以改善 ToolShift，但没有超过 SFT-extra，并略微降低 xLAM。
+- RFT/DPO 可以改善 ToolShift，但没有超过 SFT-extra；RFT 的 xLAM 与 SFT 持平（81 vs 81），DPO 略降至 80。
 - 0.8B GRPO 依赖 seed（ToolShift 89 对 80.5），均值低于 SFT。这更像高方差证据，而不是稳定的 RL 优势。
 
 ## 7. 局限

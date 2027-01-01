@@ -357,8 +357,9 @@ adapter（r=16，alpha=32，dropout=0.05）。Verifier 是确定性的：</p>
 SFT；不是额外多训几轮 SFT，也不是 RL 方法。</p>
 <p>RFT 使用 814 条过滤轨迹；DPO 使用 90 对。GRPO 通过
 <code>model.disable_adapter()</code> 复用同一份 SFT
-权重作为参考，避免第二份模型副本。Rollout 使用 Hugging Face 生成；未使用
-vLLM。</p>
+权重作为参考，避免第二份模型副本。Rollout 使用 Hugging Face
+生成；报告中的实验未使用 vLLM。另有一个 base 模型的 vLLM 0.36
+工程检查，单独记录在仓库中，不计入报告数字。</p>
 <p><strong>预算。</strong> SFT：0.8B/4B 50 步，2B 100
 步。SFT-extra/RFT：50 步。DPO：20 步。GRPO：2B 为 G=8、30 步；0.8B 为
 G=16、50 步，seed 42 和 43。全部训练和评测使用单卡 24GB。</p>
@@ -467,10 +468,10 @@ legacy-schema 重训为 84.5/85.0（均值 84.75，第 6.4 节）。因此历史
 </tbody>
 </table>
 <p>SFT-extra 是 2B 上三个评估集都最强的单一方法。RFT 和 DPO 相比 SFT
-提升了 ToolShift，但没有超过 SFT-extra；两者的 xLAM 略降。2B GRPO 有
-9/30 可用组，没有 held-out 增益。这些观察与数据基线解释一致：当 RL
-prompt 的 gold 答案可得时，把这些数据作为监督数据比从采样 reward
-中学习更强。</p>
+提升了 ToolShift，但没有超过 SFT-extra；RFT 的 xLAM 与 SFT 持平（81 vs
+81），DPO 略降至 80。2B GRPO 有 9/30 可用组，没有 held-out
+增益。这些观察与数据基线解释一致：当 RL prompt 的 gold
+答案可得时，把这些数据作为监督数据比从采样 reward 中学习更强。</p>
 <h3 id="63-08b-grposeed-敏感性">6.3 0.8B GRPO：seed 敏感性</h3>
 <table>
 <thead>

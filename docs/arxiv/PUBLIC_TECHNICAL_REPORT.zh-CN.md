@@ -99,7 +99,7 @@ reward = 0.10*legal + 0.20*name_f1 + 0.50*arg_field_acc + 0.20*semantic_exact
 
 **SFT-extra 是项目内部的数据基线名称，不是标准方法名。** 它指在 SFT 模型上、用同一批 500 条 RL prompt 的 gold 答案继续做第二阶段 SFT；不是额外多训几轮 SFT，也不是 RL 方法。
 
-RFT 使用 814 条过滤轨迹；DPO 使用 90 对。GRPO 通过 `model.disable_adapter()` 复用同一份 SFT 权重作为参考，避免第二份模型副本。Rollout 使用 Hugging Face 生成；未使用 vLLM。
+RFT 使用 814 条过滤轨迹；DPO 使用 90 对。GRPO 通过 `model.disable_adapter()` 复用同一份 SFT 权重作为参考，避免第二份模型副本。Rollout 使用 Hugging Face 生成；报告中的实验未使用 vLLM。另有一个 base 模型的 vLLM 0.36 工程检查，单独记录在仓库中，不计入报告数字。
 
 **预算。** SFT：0.8B/4B 50 步，2B 100 步。SFT-extra/RFT：50 步。DPO：20 步。GRPO：2B 为 G=8、30 步；0.8B 为 G=16、50 步，seed 42 和 43。全部训练和评测使用单卡 24GB。
 
@@ -133,7 +133,7 @@ SFT 在三个规模上都提升了 ToolShift。0.8B SFT−base 的 ToolShift 配
 | DPO | 80 | 80 | 90.5 |
 | GRPO（G=8，30 步） | 80 | 81 | 88 |
 
-SFT-extra 是 2B 上三个评估集都最强的单一方法。RFT 和 DPO 相比 SFT 提升了 ToolShift，但没有超过 SFT-extra；两者的 xLAM 略降。2B GRPO 有 9/30 可用组，没有 held-out 增益。这些观察与数据基线解释一致：当 RL prompt 的 gold 答案可得时，把这些数据作为监督数据比从采样 reward 中学习更强。
+SFT-extra 是 2B 上三个评估集都最强的单一方法。RFT 和 DPO 相比 SFT 提升了 ToolShift，但没有超过 SFT-extra；RFT 的 xLAM 与 SFT 持平（81 vs 81），DPO 略降至 80。2B GRPO 有 9/30 可用组，没有 held-out 增益。这些观察与数据基线解释一致：当 RL prompt 的 gold 答案可得时，把这些数据作为监督数据比从采样 reward 中学习更强。
 
 ### 6.3 0.8B GRPO：seed 敏感性
 

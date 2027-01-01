@@ -88,7 +88,9 @@ same 500 RL prompts; it is not extra general SFT or an RL method.
 The verifier is deterministic: format hard gate, legality, tool-name F1,
 argument-field accuracy and semantic exact. GRPO uses the same SFT weights as
 reference via `model.disable_adapter()`. Rollouts use HF generation; vLLM is
-not required for this single-GPU study.
+not required for the reported single-GPU results. A post-hoc vLLM 0.36 check
+on the base 0.8B model is documented in
+[`docs/VLLM_BENCHMARK.md`](docs/VLLM_BENCHMARK.md).
 
 ## Evaluation
 
@@ -99,6 +101,10 @@ not required for this single-GPU study.
 - Greedy decoding, 256 new tokens; batch size 4 for the corrected runs.
 - Metrics: format, legality, tool-name exact/F1, strict and semantic exact,
   parameter-field accuracy, group reward variance and usable-group rate.
+- vLLM engine check: on base Qwen3.5-0.8B / ToolShift-200, vLLM 0.36.0 and HF
+  both reach 81.5% semantic exact; vLLM runs 200 prompts in 4.42s after a
+  26.0s cached load. See [`docs/VLLM_BENCHMARK.md`](docs/VLLM_BENCHMARK.md) for
+  the setup and caveats.
 
 ## Results
 
@@ -129,8 +135,8 @@ inference; the historical 74→86 gap is not solely a schema effect.
 | GRPO (G=8, 30 steps) | 80 | 81 | 88 |
 
 - **SFT-extra is the strongest single 2B method on all three evaluation sets.**
-- RFT and DPO improve ToolShift relative to SFT but do not beat SFT-extra; both
-  lower xLAM slightly.
+- RFT and DPO improve ToolShift relative to SFT but do not beat SFT-extra; RFT
+  matches SFT on xLAM (81 vs 81), while DPO is slightly lower (80).
 - 2B GRPO has no held-out gain (9/30 usable groups; mean reward 0.8904).
 - RFT used 814 filtered trajectories; DPO used 90 pairs.
 
@@ -174,6 +180,7 @@ inference; the historical 74→86 gap is not solely a schema effect.
   categories, author block, and the path-sanitized public PDF).
 - `docs/PHASE1_SFT.md`: Phase 1 SFT report (updated for the fixed converter).
 - `docs/RERUN_STATUS.md`: rerun status and evidence.
+- `docs/VLLM_BENCHMARK.md`: post-hoc vLLM 0.36 engine check and caveats.
 - `docs/EXPERIMENT_STEPS.md`: command-by-command SFT guide.
 - New artifacts: `data/fixed/`, `outputs/fixed_*`, `outputs/fixed_eval/`
   (private shared storage). Old pre-fix artifacts remain in `data/processed/`

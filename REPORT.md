@@ -16,12 +16,12 @@ therefore superseded; see
 
 ## Abstract
 
-We study post-training for tool-calling language models when the reward comes
-from a deterministic verifier: SFT, verifier-filtered self-training (RFT),
+This report studies post-training for tool-calling language models when the reward
+comes from a deterministic verifier: SFT, verifier-filtered self-training (RFT),
 direct preference optimization (DPO), and GRPO. The original run used a converter
 that silently misread many xLAM type annotations and inferred required fields
 incorrectly. After fixing type parsing, array `items`, and required-field
-inference, we rebuilt the SFT/RL splits and reran SFT, RFT, DPO, and GRPO at
+inference, the SFT/RL splits were rebuilt and SFT, RFT, DPO, and GRPO were rerun at
 0.8B/2B/4B.
 
 The corrected results change the main conclusion of the earlier report:
@@ -55,7 +55,7 @@ The corrected results change the main conclusion of the earlier report:
 
 ### 2.1 xLAM data
 
-We use the official `Salesforce/xlam-function-calling-60k` file (96,116,570
+This report uses the official `Salesforce/xlam-function-calling-60k` file (96,116,570
 bytes, SHA256
 `4ef5c6f0dc552f2231f93f5853a9ef431e9e806d7aa514d0f6b615606ce576c6`), also
 available from the `lockon/xlam-function-calling-60k` mirror. The data is
@@ -164,8 +164,8 @@ comes from retraining on fixed data, not from evaluation-only re-scoring.
 | GRPO (G=8, 30 steps) | 80 | 81 | 88 |
 
 - SFT-extra is the strongest single 2B method on all three evaluation sets.
-- RFT and DPO improve ToolShift over SFT but do not beat SFT-extra; xLAM changes
-  are negative or flat.
+- RFT and DPO improve ToolShift over SFT but do not beat SFT-extra; RFT's xLAM is
+  flat (81 vs 81), while DPO's is slightly lower (80).
 - 2B GRPO has 9/30 usable groups (mean reward 0.8904) and no held-out gain.
 - RFT used 814 filtered trajectories; DPO used 90 pairs.
 
@@ -216,8 +216,8 @@ from sampled reward.
 
 - 2B GRPO has sparse group reward: only 9/30 steps have a usable group, and no
   held-out metric improves.
-- RFT and DPO can improve ToolShift, but not SFT-extra, and they slightly lower
-  xLAM.
+- RFT and DPO can improve ToolShift, but not SFT-extra; RFT matches SFT on xLAM
+  (81 vs 81), while DPO is slightly lower (80).
 - 0.8B GRPO is seed-dependent (89 vs 80.5 ToolShift); the mean is below SFT.
   This is evidence of high variance, not a stable RL advantage.
 

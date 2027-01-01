@@ -209,7 +209,9 @@ method.
 
 RFT used 814 filtered trajectories; DPO used 90 pairs. GRPO reference sharing
 uses the same SFT weights through `model.disable_adapter()`, avoiding a second
-model copy. Rollouts use Hugging Face generation; vLLM is not used.
+model copy. Rollouts use Hugging Face generation; the reported experiments did
+not use vLLM. A post-hoc vLLM 0.36 base-model engine check is documented
+separately in the repository and does not enter the reported numbers.
 
 **Budgets.** SFT: 50 steps (0.8B/4B), 100 steps (2B). SFT-extra/RFT: 50 steps.
 DPO: 20 steps. GRPO: 2B G=8, 30 steps; 0.8B G=16, 50 steps with seeds 42 and
@@ -270,8 +272,9 @@ fix alone.
 | GRPO (G=8, 30 steps) | 80 | 81 | 88 |
 
 SFT-extra is the strongest single 2B method on all three evaluation sets. RFT
-and DPO improve ToolShift relative to SFT but do not beat SFT-extra; both
-slightly lower xLAM. 2B GRPO has 9/30 usable groups and no held-out gain.
+and DPO improve ToolShift relative to SFT but do not beat SFT-extra; RFT
+matches SFT on xLAM (81 vs 81), while DPO is slightly lower (80). 2B GRPO has
+9/30 usable groups and no held-out gain.
 These observations are consistent with a data-baseline explanation: when gold
 answers for the RL prompts are available, supervised use of that data is
 stronger than learning from sampled reward.
