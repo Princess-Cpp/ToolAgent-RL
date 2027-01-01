@@ -1,4 +1,4 @@
-# Schema Audits and Data Baselines: A Negative Result for Verifier-Based Post-Training of Tool-Calling LLMs
+# Schema Audits and Data Baselines: No Stable RL Gain from Verifier-Based Post-Training of Tool-Calling LLMs
 
 **Technical Report · 2027-01-01**  
 **Xueyan Hu, Fudan University, Shanghai, China**  
@@ -30,15 +30,15 @@ which adds gold answers for the 500 RL prompts: 83/83/90.5 on
 xLAM-val/RL-val/ToolShift. RFT (81/82/90.5) and DPO (80/80/90.5) improve
 ToolShift but do not beat SFT-extra; 2B GRPO has no held-out gain (9/30 usable
 groups). At 0.8B, GRPO is seed-sensitive: its two seeds reach 89 and 80.5 on
-ToolShift, with mean 84.75 below SFT's 86. These results are interpreted as a
-**negative result for RL**: in this small, single-turn regime, gold-data
-baselines and a schema audit matter more than the choice among RL methods.
+ToolShift, with mean 84.75 below SFT's 86. These results are interpreted as
+**no stable RL gain**: in this small, single-turn regime, gold-data baselines
+and a schema audit matter more than the choice among RL methods.
 The report documents the corrected numbers, the pre-fix/corrected audit, and
 the limitations that prevent a stronger claim. It is not a method paper and
 does not claim that RL improves tool calling in general.
 
 **Keywords:** tool calling, verifier-based RL, GRPO, DPO, data quality,
-schema auditing, reproducibility, negative results
+schema auditing, reproducibility, no stable RL gain
 
 ## 1. Introduction
 
@@ -75,7 +75,7 @@ The report has three contributions:
 2. **A corrected controlled comparison.** This report provides paired
    statistics for SFT at 0.8B/2B/4B, a 2B grid including
    SFT-extra/RFT/DPO/GRPO, and two seeds of 0.8B GRPO.
-3. **A negative result, stated carefully.** With corrected data, gold-data
+3. **No stable RL gain, stated carefully.** With corrected data, gold-data
    SFT-extra is the strongest 2B baseline; 2B GRPO has no held-out gain; 0.8B
    GRPO is seed-sensitive. This report does not claim that RL is useless or
    that SFT is universally better.
@@ -325,9 +325,10 @@ useless, but it sets a high baseline that RL must beat.
 ## 10. Conclusion
 
 This report documents a corrected verifier-based post-training comparison for
-tool-calling LLMs and a negative result: with corrected xLAM schema handling,
-SFT improves ToolShift at all three scales, SFT-extra is the strongest 2B
-baseline, 2B GRPO has no held-out gain, and 0.8B GRPO is seed-sensitive. The
+tool-calling LLMs and a scoped negative finding: with corrected xLAM schema
+handling, SFT improves ToolShift at all three scales, SFT-extra is the
+strongest 2B baseline, 2B GRPO has no held-out gain, and 0.8B GRPO is
+seed-sensitive. The
 most important lesson is methodological: a schema-conversion bug can
 overturn a headline result, and gold-data baselines can be stronger than the
 RL methods being compared. This work is therefore positioned as a technical

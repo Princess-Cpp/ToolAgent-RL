@@ -156,7 +156,7 @@ artifact.
 
 - `REPORT.md` / `REPORT.zh-CN.md`: corrected report.
 - `docs/TECHNICAL_REPORT.md` / `docs/TECHNICAL_REPORT.pdf`: standalone
-  arXiv-style technical report (“schema audit + negative result + data
+  arXiv-style technical report (“schema audit + no stable RL gain + data
   baseline”), with the pre-fix/corrected audit in the appendix.
 - `docs/arxiv/`: arXiv submission staging (abstract, metadata, comments,
   categories, author block, and the path-sanitized public PDF).

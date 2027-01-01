@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="generator" content="pandoc" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
-  <title>Schema Audits and Data Baselines: A Negative Result for
+  <title>Schema Audits and Data Baselines: No Stable RL Gain from
 Verifier-Based Post-Training of Tool-Calling LLMs</title>
   <style>
 code{white-space: pre-wrap;}
@@ -134,8 +134,8 @@ max-width: none;
   <![endif]-->
 </head>
 <body>
-<h1 id="schema-audits-and-data-baselines-a-negative-result-for-verifier-based-post-training-of-tool-calling-llms">Schema
-Audits and Data Baselines: A Negative Result for Verifier-Based
+<h1 id="schema-audits-and-data-baselines-no-stable-rl-gain-from-verifier-based-post-training-of-tool-calling-llms">Schema
+Audits and Data Baselines: No Stable RL Gain from Verifier-Based
 Post-Training of Tool-Calling LLMs</h1>
 <p><strong>Technical Report · 2027-01-01</strong><br />
 <strong>Xueyan Hu, Fudan University, Shanghai, China</strong><br />
@@ -167,15 +167,15 @@ xLAM-val/RL-val/ToolShift. RFT (81/82/90.5) and DPO (80/80/90.5) improve
 ToolShift but do not beat SFT-extra; 2B GRPO has no held-out gain (9/30
 usable groups). At 0.8B, GRPO is seed-sensitive: its two seeds reach 89
 and 80.5 on ToolShift, with mean 84.75 below SFT&#39;s 86. These results are
-interpreted as a <strong>negative result for RL</strong>: in this small,
+interpreted as <strong>no stable RL gain</strong>: in this small,
 single-turn regime, gold-data baselines and a schema audit matter more
 than the choice among RL methods. The report documents the corrected
 numbers, the pre-fix/corrected audit, and the limitations that prevent a
 stronger claim. It is not a method paper and does not claim that RL
 improves tool calling in general.</p>
 <p><strong>Keywords:</strong> tool calling, verifier-based RL, GRPO,
-DPO, data quality, schema auditing, reproducibility, negative
-results</p>
+DPO, data quality, schema auditing, reproducibility, no stable RL
+gain</p>
 <h2 id="1-introduction">1. Introduction</h2>
 <p>Tool-calling language models must select a function, fill typed
 arguments, and sometimes issue multiple calls. Public benchmarks such as
@@ -210,7 +210,7 @@ empirical conclusion.</li>
 <li><strong>A corrected controlled comparison.</strong> This report
 provides paired statistics for SFT at 0.8B/2B/4B, a 2B grid including
 SFT-extra/RFT/DPO/GRPO, and two seeds of 0.8B GRPO.</li>
-<li><strong>A negative result, stated carefully.</strong> With corrected
+<li><strong>No stable RL gain, stated carefully.</strong> With corrected
 data, gold-data SFT-extra is the strongest 2B baseline; 2B GRPO has no
 held-out gain; 0.8B GRPO is seed-sensitive. This report does not claim
 that RL is useless or that SFT is universally better.</li>
@@ -636,10 +636,10 @@ private-artifact paths.</li>
 </ul>
 <h2 id="10-conclusion">10. Conclusion</h2>
 <p>This report documents a corrected verifier-based post-training
-comparison for tool-calling LLMs and a negative result: with corrected
-xLAM schema handling, SFT improves ToolShift at all three scales,
-SFT-extra is the strongest 2B baseline, 2B GRPO has no held-out gain,
-and 0.8B GRPO is seed-sensitive. The most important lesson is
+comparison for tool-calling LLMs and a scoped negative finding: with
+corrected xLAM schema handling, SFT improves ToolShift at all three
+scales, SFT-extra is the strongest 2B baseline, 2B GRPO has no held-out
+gain, and 0.8B GRPO is seed-sensitive. The most important lesson is
 methodological: a schema-conversion bug can overturn a headline result,
 and gold-data baselines can be stronger than the RL methods being
 compared. This work is therefore positioned as a technical report and

@@ -113,7 +113,7 @@ SFT 在**三个规模上都提升了 ToolShift**。0.8B 上，SFT−base 的 Too
 ## 产物
 
 - `REPORT.zh-CN.md`：修正后的中文报告。
-- `docs/TECHNICAL_REPORT.md` / `docs/TECHNICAL_REPORT.pdf`：独立技术报告（arXiv 风格），定位为 schema 审计 + verifier-based post-training 的负结果与数据基线研究；附录含 pre-fix/corrected 对照。
+- `docs/TECHNICAL_REPORT.md` / `docs/TECHNICAL_REPORT.pdf`：独立技术报告（arXiv 风格），定位为 schema 审计 + verifier-based post-training 的“没有稳定 RL 增益”与数据基线研究；附录含 pre-fix/corrected 对照。
 - `docs/arxiv/`：arXiv 提交外层材料（摘要、metadata、comments、分类建议、作者信息板式、去本地路径的公开版 PDF）。
 - `docs/PHASE1_SFT.md`：更新后的 Phase 1 SFT 报告。
 - `docs/RERUN_STATUS.md`：重跑与证据记录。

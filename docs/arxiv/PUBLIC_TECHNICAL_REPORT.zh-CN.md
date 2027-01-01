@@ -1,4 +1,4 @@
-# Schema 审计与数据基线：工具调用语言模型 verifier-based 后训练的负结果
+# Schema 审计与数据基线：工具调用语言模型 verifier-based 后训练没有稳定 RL 增益
 
 **技术报告 · 2027-01-01**  
 **胡雪艳，复旦大学，上海，中国**  
@@ -10,9 +10,9 @@
 
 在修复后的协议下，SFT 在三个规模上都提升了 ToolShift-200：0.8B 从 80.5 到 86，2B 从 80 到 88，4B 从 84 到 90.5（语义完全匹配）。0.8B 上，SFT−base 的配对差异为 +5.5 个百分点（95% CI [1.5, 10.0]，McNemar p≈0.019）。旧结论“0.8B SFT 导致负迁移”（80.5→74，p≈0.072）被撤回：旧模型在修复后的评测下仍为 74，而新训练的 0.8B SFT 为 86。
 
-2B 上，三个 held-out 集都最好的单一方法是 SFT-extra，它在 500 条 RL prompt 的 gold 答案上继续训练：xLAM-val / RL-val / ToolShift 为 83 / 83 / 90.5。RFT（81 / 82 / 90.5）和 DPO（80 / 80 / 90.5）提升了 ToolShift，但没有超过 SFT-extra；2B GRPO 没有 held-out 增益（9/30 可用组）。0.8B 上，GRPO 对 seed 很敏感：两个 seed 的 ToolShift 分别为 89 和 80.5，均值 84.75，低于 SFT 的 86。这些结果被解释为一个 **RL 负结果**：在这个单轮、小规模设置中，数据基线和 schema 审计比选择哪一种 RL 方法更重要。本报告记录了修复后的数字、pre-fix/corrected 对照以及限制；它不是方法论文，也不声称 RL 能普遍提升工具调用。
+2B 上，三个 held-out 集都最好的单一方法是 SFT-extra，它在 500 条 RL prompt 的 gold 答案上继续训练：xLAM-val / RL-val / ToolShift 为 83 / 83 / 90.5。RFT（81 / 82 / 90.5）和 DPO（80 / 80 / 90.5）提升了 ToolShift，但没有超过 SFT-extra；2B GRPO 没有 held-out 增益（9/30 可用组）。0.8B 上，GRPO 对 seed 很敏感：两个 seed 的 ToolShift 分别为 89 和 80.5，均值 84.75，低于 SFT 的 86。这些结果被解释为**没有稳定 RL 增益**：在这个单轮、小规模设置中，数据基线和 schema 审计比选择哪一种 RL 方法更重要。本报告记录了修复后的数字、pre-fix/corrected 对照以及限制；它不是方法论文，也不声称 RL 能普遍提升工具调用。
 
-**关键词：** 工具调用；verifier-based RL；GRPO；DPO；数据质量；schema 审计；可复现性；负结果
+**关键词：** 工具调用；verifier-based RL；GRPO；DPO；数据质量；schema 审计；可复现性；无稳定 RL 增益
 
 ## 1. 引言
 
@@ -28,7 +28,7 @@
 
 1. **一个带来具体后果的 schema 审计发现。** 转换器影响了 18.33% 的参数类型和 25.43% 的 required 标记，改变了 prompt 和 verifier，并推翻了一个核心实证结论。
 2. **一个修复后的受控对比。** 本报告给出 0.8B/2B/4B 的 SFT 配对统计、包含 SFT-extra/RFT/DPO/GRPO 的 2B 方法网格，以及 0.8B GRPO 的两个 seed。
-3. **一个有边界的负结果。** 在修复后的数据上，gold 数据的 SFT-extra 是 2B 最强基线；2B GRPO 没有 held-out 增益；0.8B GRPO 对 seed 敏感。本报告不声称 RL 无用，也不声称 SFT 普遍更好。
+3. **没有稳定 RL 增益，表述保持克制。** 在修复后的数据上，gold 数据的 SFT-extra 是 2B 最强基线；2B GRPO 没有 held-out 增益；0.8B GRPO 对 seed 敏感。本报告不声称 RL 无用，也不声称 SFT 普遍更好。
 
 ## 2. 相关工作
 
@@ -189,7 +189,7 @@ pre-fix 报告声称 SFT 在 0.8B 降低了 ToolShift，而 2B/4B 提升。在�
 
 ## 10. 结论
 
-本报告记录了一次修复后的工具调用语言模型 verifier-based 后训练对比，以及一个负结果：正确修复 xLAM schema 后，SFT 在三个规模上都提升了 ToolShift，SFT-extra 是 2B 最强基线，2B GRPO 没有 held-out 增益，0.8B GRPO 对 seed 敏感。最重要的教训是方法学的：一个 schema 转换 bug 可以推翻一个头条结论，而 gold 数据基线可能强于正在比较的 RL 方法。因此本工作定位为技术报告和审计，而不是“RL 提升工具调用”的证据。
+本报告记录了一次修复后的工具调用语言模型 verifier-based 后训练对比，以及一个范围有限的负向发现：正确修复 xLAM schema 后，SFT 在三个规模上都提升了 ToolShift，SFT-extra 是 2B 最强基线，2B GRPO 没有 held-out 增益，0.8B GRPO 对 seed 敏感。最重要的教训是方法学的：一个 schema 转换 bug 可以推翻一个头条结论，而 gold 数据基线可能强于正在比较的 RL 方法。因此本工作定位为技术报告和审计，而不是“RL 提升工具调用”的证据。
 
 ## 参考文献
 

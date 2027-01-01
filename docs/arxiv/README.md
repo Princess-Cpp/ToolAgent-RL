@@ -7,7 +7,7 @@ It is a **technical report / preprint**, not a peer-reviewed paper.
 
 | file | purpose |
 |---|---|
-| `ABSTRACT.txt` | plain-text abstract, 1,715 chars / 266 words |
+| `ABSTRACT.txt` | plain-text abstract, 1,713 chars / 266 words |
 | `METADATA.md` | title, comments, keywords, categories, license, submission notes |
 | `AUTHOR_INFO.md` | author block and LaTeX author snippet |
 | `PUBLIC_TECHNICAL_REPORT.pdf` | path-sanitized public PDF (7 pages) |
@@ -45,8 +45,8 @@ Do **not** describe the submission as:
 - "state of the art";
 - "full reproduction of OpenCSR" (that is a separate project).
 
-Use: **technical report / preprint; schema audit; negative result; verifier-based
-post-training; data baseline**.
+Use: **technical report / preprint; schema audit; no stable RL gain;
+verifier-based post-training; data baseline**.
 
 ## Privacy check
 

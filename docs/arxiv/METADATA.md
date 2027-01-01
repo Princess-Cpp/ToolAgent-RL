@@ -2,7 +2,7 @@
 
 ## Title
 
-Schema Audits and Data Baselines: A Negative Result for Verifier-Based
+Schema Audits and Data Baselines: No Stable RL Gain from Verifier-Based
 Post-Training of Tool-Calling LLMs
 
 ## Authors
@@ -12,7 +12,7 @@ Post-Training of Tool-Calling LLMs
 ## Author block for LaTeX
 
 ```latex
-\title{Schema Audits and Data Baselines: A Negative Result for
+\title{Schema Audits and Data Baselines: No Stable RL Gain from
 Verifier-Based Post-Training of Tool-Calling LLMs}
 \author{Xueyan Hu\\Fudan University, Shanghai, China}
 \date{Technical Report, January 2027}
@@ -20,7 +20,7 @@ Verifier-Based Post-Training of Tool-Calling LLMs}
 
 ## Abstract
 
-Use [`ABSTRACT.txt`](ABSTRACT.txt) verbatim. It is 1,715 characters and 266
+Use [`ABSTRACT.txt`](ABSTRACT.txt) verbatim. It is 1,713 characters and 266
 words, under the usual arXiv abstract limit.
 
 ## Comments field
@@ -33,7 +33,7 @@ Code: https://github.com/Princess-Cpp/ToolAgent-RL
 ## Keywords
 
 tool calling; verifier-based RL; GRPO; DPO; data quality; schema auditing;
-reproducibility; negative results
+reproducibility; no stable RL gain
 
 ## Categories
 
