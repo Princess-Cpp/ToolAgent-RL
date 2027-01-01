@@ -51,7 +51,7 @@ not used for the numbers below.
    verifier-filtered self-training baseline (RFT) enough?
 2. Does the answer depend on the base model scale (Qwen3.5-0.8B/2B/4B), data
    distribution, or group reward variance?
-3. Do gains on xLAM's in-distribution holdout transfer to a held-out set of
+3. Do gains on the xLAM validation split transfer to a held-out test set of
    **new tool schemas** that never appear in training?
 
 ## Data
@@ -90,9 +90,10 @@ not required for this single-GPU study.
 
 ## Evaluation
 
-- **xLAM-val**: 100 in-distribution prompts.
-- **RL-val**: 100 held-out prompts from the RL distribution.
-- **ToolShift-200**: 200 unseen-tool prompts.
+- **xLAM-val**: 100 SFT validation prompts; val loss is monitored during
+  training, so it is not an untouched final test set.
+- **RL-val**: 100 held-out test prompts from the RL distribution.
+- **ToolShift-200**: 200 held-out test prompts with unseen tools.
 - Greedy decoding, 256 new tokens; batch size 4 for the corrected runs.
 - Metrics: format, legality, tool-name exact/F1, strict and semantic exact,
   parameter-field accuracy, group reward variance and usable-group rate.
@@ -114,7 +115,7 @@ legacy-schema retraining scores 84.5, and fixed-schema SFT 86. The controlled
 2×2 ablation finds +2.5pp for the type/items fix and no measurable effect for
 required inference; the historical 74→86 gap is not solely a schema effect.
 
-### 2B post-training grid (held-out semantic exact)
+### 2B post-training grid (semantic exact)
 
 | method | xLAM-val | RL-val | ToolShift |
 |---|---:|---:|---:|
@@ -124,7 +125,7 @@ required inference; the historical 74→86 gap is not solely a schema effect.
 | DPO | 80 | 80 | 90.5 |
 | GRPO (G=8, 30 steps) | 80 | 81 | 88 |
 
-- **SFT-extra is the strongest single 2B method on all three held-out sets.**
+- **SFT-extra is the strongest single 2B method on all three evaluation sets.**
 - RFT and DPO improve ToolShift relative to SFT but do not beat SFT-extra; both
   lower xLAM slightly.
 - 2B GRPO has no held-out gain (9/30 usable groups; mean reward 0.8904).

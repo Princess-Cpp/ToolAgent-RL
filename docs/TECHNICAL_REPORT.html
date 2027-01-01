@@ -162,7 +162,7 @@ CI [1.5, 10.0], McNemar p≈0.019). The original pre-fix 0.8B checkpoint
 still scores 74 under the corrected evaluation. However, a fresh
 legacy-schema retraining reaches 84.5, so the historical 74→86 gap
 cannot be attributed to the schema fix alone.</p>
-<p>At 2B, the strongest single method on all three held-out sets is
+<p>At 2B, the strongest single method on all three evaluation sets is
 SFT-extra (gold-data continuation SFT), which adds gold answers for the
 500 RL prompts: 83/83/90.5 on xLAM-val/RL-val/ToolShift. RFT
 (81/82/90.5) and DPO (80/80/90.5) improve ToolShift but do not beat
@@ -319,20 +319,24 @@ figures quantify the conversion change, not its performance effect; the
 controlled ablation is in Section 6.4.</p>
 <h3 id="33-splits">3.3 Splits</h3>
 <ul>
-<li><strong>xLAM holdout</strong>: the 100 xLAM validation samples that
-did not participate in SFT training.</li>
+<li><strong>xLAM-val (validation split)</strong>: the 100 validation
+examples from the SFT split, used as the <code>--val-file</code> for
+validation-loss monitoring. They do not update model weights, but they
+are not an untouched final test set.</li>
 <li><strong>SFT</strong>: 900 train / 100 validation; assistant-only
 masking.</li>
 <li><strong>RL prompts</strong>: 500 prompts (seed 43), disjoint from
 the 1,000 SFT raw ids.</li>
-<li><strong>RL-val</strong>: 100 prompts (seed 44), disjoint from SFT
-and the 500 RL prompts. It is used to check same-distribution prompt
-generalization on prompts that were not used for SFT or RL
-training.</li>
-<li><strong>ToolShift-200</strong>: 200 held-out prompts over 20 new
-APIs in five domains (160 single-call, 40 two-call; six candidate tools
-per prompt). Never used for training.</li>
+<li><strong>RL-val</strong>: 100 held-out test prompts (seed 44),
+disjoint from SFT and the 500 RL prompts. It is used to check
+same-distribution prompt generalization on prompts that were not used
+for SFT or RL training.</li>
+<li><strong>ToolShift-200</strong>: 200 held-out test prompts over 20
+new APIs in five domains (160 single-call, 40 two-call; six candidate
+tools per prompt). Never used for training.</li>
 </ul>
+<p>RL-val and ToolShift-200 are the held-out test sets. xLAM-val is the
+SFT validation split and is not presented as an untouched test set.</p>
 <p>The corrected files are under <code>data/fixed/</code>; old pre-fix
 artifacts remain under <code>data/processed/</code> and
 <code>outputs/</code> for audit.</p>
@@ -403,8 +407,10 @@ one 24GB GPU.</p>
 the corrected runs. &quot;Semantic exact&quot; is the existing
 <code>tool_call_exact_semantic</code> metric, not a new metric.
 &quot;Held-out semantic exact&quot; means that same metric computed on evaluation
-sets that did not participate in training (xLAM holdout, RL-val,
-ToolShift-200). Metrics include format, legality, tool-name exact/F1,
+sets that did not participate in training: xLAM-val is the SFT
+validation split, while RL-val and ToolShift-200 are held-out test sets.
+The xLAM-val numbers are validation metrics, not an untouched test
+result. Metrics include format, legality, tool-name exact/F1,
 parameter-field accuracy, group reward variance, and usable-group rate
 where relevant.</p>
 <p>Paired comparisons use 10,000 bootstrap resamples of prompt ids (seed
@@ -500,7 +506,7 @@ attributed to the schema fix alone.</p>
 </tr>
 </tbody>
 </table>
-<p>SFT-extra is the strongest single 2B method on all three held-out
+<p>SFT-extra is the strongest single 2B method on all three evaluation
 sets. RFT and DPO improve ToolShift relative to SFT but do not beat
 SFT-extra; both slightly lower xLAM. 2B GRPO has 9/30 usable groups and
 no held-out gain. These observations are consistent with a data-baseline
@@ -672,11 +678,11 @@ twelve-point swing. A negative-transfer claim needs both a schema/data
 audit and a same-protocol retraining control, not only re-scoring of the
 old checkpoint.</p>
 <h3 id="72-data-baselines-are-strong">7.2 Data baselines are strong</h3>
-<p>At 2B, SFT-extra is better than all RL methods on all three held-out
-sets. If gold answers for the same prompts are available, using them as
-supervised data is stronger than sampling reward. This does not prove
-that RL is generally useless, but it sets a high baseline that RL must
-beat.</p>
+<p>At 2B, SFT-extra is better than all RL methods on all three
+evaluation sets. If gold answers for the same prompts are available,
+using them as supervised data is stronger than sampling reward. This
+does not prove that RL is generally useless, but it sets a high baseline
+that RL must beat.</p>
 <h3 id="73-why-this-report-does-not-claim-a-stable-rl-gain">7.3 Why this
 report does not claim a stable RL gain</h3>
 <ul>
@@ -857,10 +863,11 @@ legacy retraining; the cause remains unresolved.</p>
 <h2 id="appendix-b-metric-definitions">Appendix B. Metric
 definitions</h2>
 <ul>
-<li><strong>xLAM holdout</strong>: the 100 validation samples from xLAM
-that were not used for SFT training.</li>
-<li><strong>RL-val</strong>: 100 held-out RL prompts, disjoint from SFT
-and from the 500 RL training prompts; used to test same-distribution
+<li><strong>xLAM-val (validation split)</strong>: the 100 validation
+examples from the SFT split, used for validation-loss monitoring during
+SFT; not an untouched final test set.</li>
+<li><strong>RL-val</strong>: 100 held-out test prompts, disjoint from
+SFT and from the 500 RL training prompts; used to test same-distribution
 prompt generalization on prompts that were not used for training.</li>
 <li><strong>format</strong>: whether the assistant emits parseable
 tool-call XML.</li>
@@ -875,8 +882,9 @@ normalizing to the gold/API type, handling xLAM&#39;s declared-vs-gold type
 noise. This is the existing <code>tool_call_exact_semantic</code>
 metric, not a new metric.</li>
 <li><strong>held-out semantic exact</strong>: the semantic exact rate
-computed on the held-out evaluation sets (xLAM holdout, RL-val,
-ToolShift-200); it is not a new metric.</li>
+computed on evaluation sets that did not participate in training;
+xLAM-val is validation, while RL-val and ToolShift-200 are held-out test
+sets. It is not a new metric.</li>
 <li><strong>SFT-extra (gold-data continuation SFT)</strong>: a
 project-specific second-stage SFT on the gold answers of the same 500 RL
 prompts; it is a data baseline, not a standard RL method.</li>

@@ -10,7 +10,7 @@
 
 在修复后的协议下，SFT 在三个规模上都提升了 ToolShift-200：0.8B 从 80.5 到 86，2B 从 80 到 88，4B 从 84 到 90.5（语义完全匹配）。0.8B 上，SFT−base 的配对差异为 +5.5 个百分点（95% CI [1.5, 10.0]，McNemar p≈0.019）。旧模型在修复后的评测下仍为 74，但新训练的 legacy SFT 为 84.5、fixed SFT 为 86（消融复现为 87）；因此历史 74→86 的差距不能只归因于 schema 修复。
 
-2B 上，三个 held-out 集都最好的单一方法是 SFT-extra（gold-data continuation SFT），它在 500 条 RL prompt 的 gold 答案上继续训练：xLAM-val / RL-val / ToolShift 为 83 / 83 / 90.5。RFT（81 / 82 / 90.5）和 DPO（80 / 80 / 90.5）提升了 ToolShift，但没有超过 SFT-extra；2B GRPO 没有 held-out 增益（9/30 可用组）。0.8B 上，GRPO 对 seed 很敏感：两个 seed 的 ToolShift 分别为 89 和 80.5，均值 84.75，低于 SFT 的 86。0.8B 上的 2×2 schema 消融把 type/items 解析和 required 推断分开：相对于重新训练的 legacy 基线（84.5），修复 type/items 得到 87.0（+2.5 个百分点，95% CI [0.5, 5.0]，exact McNemar p≈0.0625）；required 推断单独为 84.5，加在 type/items 修复上也没有变化。xLAM-val 没有相应增益（legacy 73.0，fixed 72.0）。这些结果仍与**没有稳定 RL 增益**一致：在这个单轮、小规模设置中，数据基线和 schema 审计比选择哪一种 RL 方法更重要。本报告记录了修复后的数字、pre-fix/corrected 对照、组件消融以及限制；它不是方法论文，也不声称 RL 能普遍提升工具调用。
+2B 上，三个评估集都最好的单一方法是 SFT-extra（gold-data continuation SFT），它在 500 条 RL prompt 的 gold 答案上继续训练：xLAM-val / RL-val / ToolShift 为 83 / 83 / 90.5。RFT（81 / 82 / 90.5）和 DPO（80 / 80 / 90.5）提升了 ToolShift，但没有超过 SFT-extra；2B GRPO 没有 held-out 增益（9/30 可用组）。0.8B 上，GRPO 对 seed 很敏感：两个 seed 的 ToolShift 分别为 89 和 80.5，均值 84.75，低于 SFT 的 86。0.8B 上的 2×2 schema 消融把 type/items 解析和 required 推断分开：相对于重新训练的 legacy 基线（84.5），修复 type/items 得到 87.0（+2.5 个百分点，95% CI [0.5, 5.0]，exact McNemar p≈0.0625）；required 推断单独为 84.5，加在 type/items 修复上也没有变化。xLAM-val 没有相应增益（legacy 73.0，fixed 72.0）。这些结果仍与**没有稳定 RL 增益**一致：在这个单轮、小规模设置中，数据基线和 schema 审计比选择哪一种 RL 方法更重要。本报告记录了修复后的数字、pre-fix/corrected 对照、组件消融以及限制；它不是方法论文，也不声称 RL 能普遍提升工具调用。
 
 **关键词：** 工具调用；verifier-based RL；GRPO；DPO；数据质量；schema 审计；可复现性；无稳定 RL 增益
 
@@ -68,11 +68,13 @@
 
 ### 3.3 数据划分
 
-- **xLAM holdout**：xLAM 中未参与 SFT 训练的 100 条验证样本。
+- **xLAM-val（validation split）**：SFT 划分中的 100 条验证样本；训练时作为 `--val-file` 计算 val_loss。它们不更新模型权重，但也不是从未参与任何模型选择过程的最终测试集。
 - **SFT**：900 train / 100 validation；assistant-only mask。
 - **RL prompt**：500 条（seed 43），与 1,000 条 SFT raw id 不相交。
-- **RL-val**：100 条（seed 44），与 SFT 和 500 条 RL prompt 均不相交；用于检验未用于 SFT/RL 训练的同分布 prompt 泛化。
-- **ToolShift-200**：200 条 held-out 提示，覆盖 5 个领域的 20 个新 API（160 条单调用，40 条双调用；每条 6 个候选工具）。从未用于训练。
+- **RL-val**：100 条 held-out 测试 prompt（seed 44），与 SFT 和 500 条 RL prompt 均不相交；用于检验未用于 SFT/RL 训练的同分布 prompt 泛化。
+- **ToolShift-200**：200 条 held-out 测试提示，覆盖 5 个领域的 20 个新 API（160 条单调用，40 条双调用；每条 6 个候选工具）。从未用于训练。
+
+RL-val 和 ToolShift-200 是 held-out test sets；xLAM-val 是 SFT validation split，不被当作 untouched test set。
 
 修复后的划分和旧的 pre-fix 产物都保留在私有存储中用于审计。公开仓库包含数据生成脚本和 manifest，但不包含完整 processed 数据。
 
@@ -103,7 +105,7 @@ RFT 使用 814 条过滤轨迹；DPO 使用 90 对。GRPO 通过 `model.disable_
 
 ## 5. 评测协议
 
-Greedy decoding，`max_new_tokens=256`，修复后的运行 batch size 4。"semantic exact" 是既有的 `tool_call_exact_semantic` 指标，不是新指标；"held-out semantic exact" 指在未参与训练的评估集（xLAM holdout、RL-val、ToolShift-200）上计算的同一指标。同时报告 format、legality、tool-name exact/F1、参数字段准确率、组内 reward 方差和可用组比例。
+Greedy decoding，`max_new_tokens=256`，修复后的运行 batch size 4。"semantic exact" 是既有的 `tool_call_exact_semantic` 指标，不是新指标；"held-out semantic exact" 指在未参与训练的评估集上计算的同一指标：xLAM-val 是 SFT validation split，RL-val 和 ToolShift-200 是 held-out test sets。xLAM-val 的数字是验证指标，不是 untouched test 结果。同时报告 format、legality、tool-name exact/F1、参数字段准确率、组内 reward 方差和可用组比例。
 
 配对比较使用 10,000 次 prompt id bootstrap（seed 42）和 exact McNemar。单比例区间使用 Wilson。主要比较基于同一批 prompt id；两个独立二项分布区间不作为配对检验。
 
@@ -129,7 +131,7 @@ SFT 在三个规模上都提升了 ToolShift。0.8B SFT−base 的 ToolShift 配
 | DPO | 80 | 80 | 90.5 |
 | GRPO（G=8，30 步） | 80 | 81 | 88 |
 
-SFT-extra 是 2B 上三个 held-out 集都最强的单一方法。RFT 和 DPO 相比 SFT 提升了 ToolShift，但没有超过 SFT-extra；两者的 xLAM 略降。2B GRPO 有 9/30 可用组，没有 held-out 增益。这些观察与数据基线解释一致：当 RL prompt 的 gold 答案可得时，把这些数据作为监督数据比从采样 reward 中学习更强。
+SFT-extra 是 2B 上三个评估集都最强的单一方法。RFT 和 DPO 相比 SFT 提升了 ToolShift，但没有超过 SFT-extra；两者的 xLAM 略降。2B GRPO 有 9/30 可用组，没有 held-out 增益。这些观察与数据基线解释一致：当 RL prompt 的 gold 答案可得时，把这些数据作为监督数据比从采样 reward 中学习更强。
 
 ### 6.3 0.8B GRPO：seed 敏感性
 
@@ -175,7 +177,7 @@ pre-fix 报告声称 SFT 在 0.8B 降低了 ToolShift，而 2B/4B 提升。旧 0
 
 ### 7.2 数据基线很强
 
-2B 上，SFT-extra 在三个 held-out 集上都优于所有 RL 方法。如果同一批 prompt 的 gold 答案可用，把它们作为监督数据比采样 reward 更强。这并不证明 RL 普遍无用，但设置了一个 RL 必须超过的高基线。
+2B 上，SFT-extra 在三个评估集上都优于所有 RL 方法。如果同一批 prompt 的 gold 答案可用，把它们作为监督数据比采样 reward 更强。这并不证明 RL 普遍无用，但设置了一个 RL 必须超过的高基线。
 
 ### 7.3 为什么本报告不声称稳定 RL 增益
 
@@ -243,13 +245,13 @@ pre-fix 数字只用于解释修订，不能与修复后结果混用。
 
 ## 附录 B：指标定义
 
-- **xLAM holdout**：xLAM 中未参与 SFT 训练的 100 条验证样本。
-- **RL-val**：100 条 held-out RL prompt，与 SFT 和 500 条 RL 训练 prompt 均不相交；用于检验未用于训练的同分布 prompt 泛化。
+- **xLAM-val（validation split）**：SFT 划分中的 100 条验证样本；训练时用于 val_loss 监控；不是 untouched final test set。
+- **RL-val**：100 条 held-out 测试 prompt，与 SFT 和 500 条 RL 训练 prompt 均不相交；用于检验未用于训练的同分布 prompt 泛化。
 - **format**：assistant 是否输出可解析的 tool-call XML。
 - **legal**：每个预测调用是否符合 schema 和 required 字段。
 - **tool-name exact / F1**：预测工具名是否匹配 gold 调用。
 - **strict exact**：预测调用是否与声明的 schema-typed gold 调用完全一致。
 - **semantic exact**：按 gold/API 类型归一化后，预测调用是否匹配；用于处理 xLAM 的声明类型与 gold 类型噪声。这是既有的 `tool_call_exact_semantic` 指标，不是新指标。
-- **held-out semantic exact**：在 held-out 评估集（xLAM holdout、RL-val、ToolShift-200）上计算的 semantic exact；不是新指标。
+- **held-out semantic exact**：在未参与训练的评估集上计算的 semantic exact；xLAM-val 是 validation split，RL-val 和 ToolShift-200 是 held-out test sets。不是新指标。
 - **SFT-extra（gold-data continuation SFT）**：在 SFT 模型上，用同一批 500 条 RL prompt 的 gold 答案继续做第二阶段 SFT；是项目内部的数据基线，不是标准 RL 方法。
 - **usable group（GRPO）**：reward 方差不全为零、因而组内归一化 advantage 不为零的 prompt 组。

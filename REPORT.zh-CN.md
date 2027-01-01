@@ -13,7 +13,7 @@
 修复后的结果改变了旧报告的核心结论：
 
 1. **SFT 在三个规模上都提升了 ToolShift-200**，包括 0.8B。0.8B 上 SFT 将 ToolShift 从 80.5% 提升到 86%（配对差异 +5.5pp，95% CI [1.5, 10.0]，McNemar p≈0.019）。旧的“0.8B SFT 负迁移”结论撤回。
-2. 2B 上，**SFT-extra**（同一 SFT 模型额外用 500 条 RL prompt 的 gold 答案训练）是三个 held-out 集都最强的单一方法（xLAM 83 / RL-val 83 / ToolShift 90.5）。RFT 和 DPO 提升 ToolShift，但没有超过 SFT-extra。
+2. 2B 上，**SFT-extra**（同一 SFT 模型额外用 500 条 RL prompt 的 gold 答案训练）是三个评估集都最强的单一方法（xLAM 83 / RL-val 83 / ToolShift 90.5）。RFT 和 DPO 提升 ToolShift，但没有超过 SFT-extra。
 3. **GRPO 不是稳定提升。** 2B GRPO 没有 held-out 增益（9/30 可用组）；0.8B GRPO 对 seed 高度敏感：seed 42 ToolShift 89，seed 43 降到 80.5，两个 seed 均值 84.75 低于 SFT 的 86。
 4. 没有单一 RL 方法稳定占优；修正后的表述是：**SFT-extra 在 2B 上占优，RL 的收益依赖方法和 seed。**
 
@@ -72,7 +72,7 @@
 
 ## 4. 评测协议
 
-Greedy decoding，`max_new_tokens=256`，修复后的评测统一 batch size 4。主指标是语义完全匹配（semantic exact），同时报告 strict schema-typed exact、格式、合法性、工具名 exact/F1 和参数字段准确率。
+Greedy decoding，`max_new_tokens=256`，修复后的评测统一 batch size 4。主指标是语义完全匹配（semantic exact），同时报告 strict schema-typed exact、格式、合法性、工具名 exact/F1 和参数字段准确率。`xLAM-val` 是 SFT validation split（用于 val-loss 监控）；RL-val 和 ToolShift-200 是 held-out test sets。
 
 统计比较使用同一 prompt id 上的配对 bootstrap（10,000 次，seed 42）和 exact McNemar；单比例区间使用 Wilson。
 
@@ -106,7 +106,7 @@ McNemar p ≈ 0.019
 | DPO | 80 | 80 | 90.5 |
 | GRPO（G=8，30 步） | 80 | 81 | 88 |
 
-- SFT-extra 是 2B 上三个 held-out 集都最强的单一方法。
+- SFT-extra 是 2B 上三个评估集都最强的单一方法。
 - RFT/DPO 相比 SFT 提升 ToolShift，但没有超过 SFT-extra，且 xLAM 不升或略降。
 - 2B GRPO 只有 9/30 可用组（mean reward 0.8904），没有 held-out 增益。
 - RFT 使用 814 条过滤轨迹；DPO 使用 90 对。
@@ -140,7 +140,7 @@ ToolShift 配对比较：
 
 ### 6.2 数据基线很强
 
-2B 上 SFT-extra（同一批 RL prompt 的 gold 答案）在三个 held-out 集上都优于所有 RL 方法。这与 phase 1 的观察一致：工具/agent 数据质量影响很大——如果已有 gold 答案，把它当监督数据通常比从采样奖励中学习策略更强。
+2B 上 SFT-extra（同一批 RL prompt 的 gold 答案）在三个评估集上都优于所有 RL 方法。这与 phase 1 的观察一致：工具/agent 数据质量影响很大——如果已有 gold 答案，把它当监督数据通常比从采样奖励中学习策略更强。
 
 ### 6.3 RL 并不总是更好
 

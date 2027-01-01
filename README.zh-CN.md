@@ -58,9 +58,9 @@ Verifier 是确定性的：格式硬门控、合法性、工具名 F1、参数�
 
 ## 评测
 
-- **xLAM-val**：100 条同分布提示；
-- **RL-val**：100 条 RL 分布留出提示；
-- **ToolShift-200**：200 条未见工具提示；
+- **xLAM-val**：100 条 SFT validation 提示；训练时监控 val loss，因此不是 untouched final test；
+- **RL-val**：100 条 RL 分布 held-out test 提示；
+- **ToolShift-200**：200 条未见工具的 held-out test 提示；
 - greedy decoding、256 新 token；修复后统一 batch size 4；
 - 指标：格式、合法性、tool-name exact/F1、strict/semantic exact、参数字段准确率、组内 reward 方差、可用组比例。
 
@@ -86,7 +86,7 @@ SFT 在**三个规模上都提升了 ToolShift**。0.8B 上，SFT−base 的 Too
 | DPO | 80 | 80 | 90.5 |
 | GRPO（G=8，30 步） | 80 | 81 | 88 |
 
-- **SFT-extra 是 2B 上三个 held-out 评测都最强的单一方法。**
+- **SFT-extra 是 2B 上三个评估集都最强的单一方法。**
 - RFT/DPO 相比 SFT 提升了 ToolShift，但没有超过 SFT-extra，且 xLAM 略降。
 - 2B GRPO 没有 held-out 增益（9/30 可用组；mean reward 0.8904）。
 - RFT 使用 814 条过滤轨迹；DPO 使用 90 对。

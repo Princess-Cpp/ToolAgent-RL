@@ -30,7 +30,7 @@ The corrected results change the main conclusion of the earlier report:
    [1.5, 10.0], McNemar p≈0.019). The old “0.8B SFT negative transfer” result
    is retracted.
 2. At 2B, **SFT-extra** (same SFT model plus gold answers for the 500 RL
-   prompts) is the strongest single method on all three held-out sets
+   prompts) is the strongest single method on all three evaluation sets
    (83% xLAM / 83% RL-val / 90.5% ToolShift). RFT and DPO improve ToolShift but
    do not beat SFT-extra.
 3. **GRPO is not a reliable improvement.** 2B GRPO has no held-out gain
@@ -47,7 +47,7 @@ The corrected results change the main conclusion of the earlier report:
    verifier-filtered self-training baseline (RFT) enough?
 2. Does the answer depend on base-model scale (Qwen3.5-0.8B/2B/4B), data
    distribution, or group reward variance?
-3. Do gains on xLAM's in-distribution holdout transfer to new tool schemas
+3. Do gains on the xLAM validation split transfer to new tool schemas
    (ToolShift-200) that never appear in training?
 
 ## 2. Data and converter correction
@@ -122,7 +122,9 @@ required for this single-GPU study.
 
 Greedy decoding, `max_new_tokens=256`, batch size 4 for the corrected runs.
 Metrics are semantic exact (primary), strict schema-typed exact, format, legal
-rate, tool-name exact/F1, and parameter-field accuracy.
+rate, tool-name exact/F1, and parameter-field accuracy. `xLAM-val` is the SFT
+validation split (used for val-loss monitoring); RL-val and ToolShift-200 are
+the held-out test sets.
 
 Statistical comparisons use paired bootstrap on the same prompt ids (10,000
 resamples, seed 42) and exact McNemar tests. Confidence intervals for individual
@@ -160,7 +162,7 @@ comes from retraining on fixed data, not from evaluation-only re-scoring.
 | DPO | 80 | 80 | 90.5 |
 | GRPO (G=8, 30 steps) | 80 | 81 | 88 |
 
-- SFT-extra is the strongest single 2B method on all three held-out sets.
+- SFT-extra is the strongest single 2B method on all three evaluation sets.
 - RFT and DPO improve ToolShift over SFT but do not beat SFT-extra; xLAM changes
   are negative or flat.
 - 2B GRPO has 9/30 usable groups (mean reward 0.8904) and no held-out gain.
@@ -203,7 +205,7 @@ and required inference 0.0; the 74→86 gap is not solely a schema effect.
 ### 6.2 Data baselines are strong
 
 At 2B, SFT-extra (gold answers for the same RL prompts) is better than all RL
-methods on all three held-out sets. This is consistent with the phase-1
+methods on all three evaluation sets. This is consistent with the phase-1
 observation that agent/tool data quality dominates: if gold answers are
 available, using them as supervised data is stronger than learning a policy
 from sampled reward.
