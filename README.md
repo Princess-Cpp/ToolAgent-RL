@@ -3,13 +3,14 @@
 **Verifiable-reward post-training for tool-calling LLMs: SFT, RFT, DPO, and GRPO under a controlled single-GPU budget.**
 
 > **Revision note (2027-01-01):** the results in this repository were regenerated
-> after fixing the xLAM tool-schema converter (type parsing, required-field
-> inference, and array `items`). The pre-fix results and conclusions are
-> superseded. The most important change is that SFT now improves ToolShift at
-> all three scales, including 0.8B; the old “0.8B SFT negative transfer” result
-> was produced by the broken converter. See **Appendix A** of
-> [`REPORT.md`](REPORT.md) for the pre-fix/corrected audit table, the old-model
-> control, and the attribution limits.
+> after auditing the xLAM tool-schema converter (type parsing, required-field
+> inference, and array `items`). SFT now improves ToolShift at all three
+> scales. The original 0.8B checkpoint still scores 74, but a fresh
+> legacy-schema retraining scores 84.5 and fixed SFT 86; the controlled 2×2
+> ablation finds a +2.5pp type/items effect and no measurable required
+> inference effect. The historical 74→86 gap is therefore not solely a schema
+> effect. See the public technical report for the audit, ablation, and
+> attribution limits.
 
 This is Phase 2 of a two-phase project; Phase 1 is `ToolAgent-SFT` (report:
 [`docs/PHASE1_SFT.md`](docs/PHASE1_SFT.md)). The Phase 1 code is included in
@@ -38,9 +39,11 @@ On the 60k raw data this affects:
 | parameters becoming `required` | 92,168 / 362,482 | 25.43% |
 | array parameters receiving inferred `items` | 22,196 / 26,447 | — |
 
-All training, reward and evaluation code was rerun on the fixed datasets; the
-old `outputs/` remain on private storage for audit and are not used for the
-numbers below.
+The controlled 0.8B ablation attributes +2.5pp on ToolShift to type/items and
+finds no measurable required-inference effect; these conversion counts are not
+performance effects. All training, reward and evaluation code was rerun on the
+fixed datasets; the old `outputs/` remain on private storage for audit and are
+not used for the numbers below.
 
 ## Research questions
 
@@ -102,9 +105,10 @@ not required for this single-GPU study.
 
 SFT improves ToolShift at **all three scales**. On 0.8B, SFT−base on ToolShift
 is **+5.5pp, 95% paired-bootstrap CI [1.5, 10.0], McNemar p≈0.019**. The old
-0.8B SFT model, re-evaluated under the fixed schema, still scores 74; the new
-0.8B SFT model scores 86, so this is a retraining effect, not an evaluation-only
-artifact.
+0.8B SFT model, re-evaluated under the fixed schema, still scores 74; a fresh
+legacy-schema retraining scores 84.5, and fixed-schema SFT 86. The controlled
+2×2 ablation finds +2.5pp for the type/items fix and no measurable effect for
+required inference; the historical 74→86 gap is not solely a schema effect.
 
 ### 2B post-training grid (held-out semantic exact)
 

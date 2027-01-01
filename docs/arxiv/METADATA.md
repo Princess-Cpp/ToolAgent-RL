@@ -20,13 +20,13 @@ Verifier-Based Post-Training of Tool-Calling LLMs}
 
 ## Abstract
 
-Use [`ABSTRACT.txt`](ABSTRACT.txt) verbatim. It is 1,713 characters and 266
+Use [`ABSTRACT.txt`](ABSTRACT.txt) verbatim. It is 1,398 characters and 215
 words, under the usual arXiv abstract limit.
 
 ## Comments field
 
 ```text
-7 pages, 7 tables, 2 appendices. Technical report; not peer reviewed.
+8 pages, 8 tables, 2 appendices. Technical report; not peer reviewed.
 Code: https://github.com/Princess-Cpp/ToolAgent-RL
 ```
 

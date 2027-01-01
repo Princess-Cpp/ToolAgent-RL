@@ -6,6 +6,13 @@
 was produced after rebuilding the data and retraining/evaluating with the fixed
 tool-schema converter.
 
+**Schema-component correction (2027-01-01):** a controlled 2×2 ablation shows
+that type/items parsing contributes +2.5pp on 0.8B ToolShift and required
+inference has no measurable effect. The original 74 checkpoint is not
+reproduced by fresh legacy-schema retraining (84.5). The 74→86 attribution in
+Section 6.1 and Appendix A is therefore superseded; see
+[`PUBLIC_TECHNICAL_REPORT.md`](docs/arxiv/PUBLIC_TECHNICAL_REPORT.md).
+
 ## Abstract
 
 We study post-training for tool-calling language models when the reward comes
@@ -179,14 +186,15 @@ does not improve RL-val/xLAM over SFT.
 
 ## 6. Analysis
 
-### 6.1 The earlier negative-transfer result was a data/schema artifact
+### 6.1 The earlier negative-transfer result and its limited schema attribution
 
 The pre-fix report claimed that SFT reduced ToolShift at 0.8B (80.5→74) while
-2B/4B improved. After fixing the converter, the new SFT improves ToolShift at
-all scales. Re-evaluating the old 0.8B SFT checkpoint under the corrected
-evaluation still gives 74, while the newly trained 0.8B SFT gives 86. The
-earlier scale-reversal claim is therefore withdrawn; it was not a stable
-property of SFT in this setup.
+2B/4B improved. Re-evaluating the old 0.8B SFT checkpoint under the corrected
+evaluation still gives 74, while fresh SFT reaches 84.5 (legacy schema) and 86
+(fixed; 87 in the ablation replicate). The earlier scale-reversal claim is
+withdrawn as a general result, but the old checkpoint is not reproduced by a
+fresh legacy retraining. The controlled 2×2 ablation finds type/items +2.5pp
+and required inference 0.0; the 74→86 gap is not solely a schema effect.
 
 ### 6.2 Data baselines are strong
 
@@ -290,21 +298,22 @@ claim is withdrawn.
 
 ### A.3 Control: old model under the corrected evaluation
 
-To separate re-evaluation from retraining, the old 0.8B SFT checkpoint
-(`outputs/sft_08b_merged`) was evaluated on the corrected ToolShift data with
-the corrected schema. It still scores 74%. The newly trained 0.8B SFT scores
-86%. Therefore the 74→86 change comes from retraining on the corrected
-data/schema, not from merely re-scoring the old model.
+To separate re-evaluation from retraining, the old 0.8B SFT checkpoint was
+evaluated on the corrected ToolShift data with the corrected schema. It still
+scores 74%. Fresh legacy-schema retraining scores 84.5, and fixed-schema SFT
+scores 86 (87 in the ablation replicate). The historical 74→86 comparison
+therefore mixes the old checkpoint with a new run and cannot be read as a
+schema-only effect.
 
 ### A.4 What can and cannot be attributed
 
 - Clearly fixed: parsing of `int, optional`, `List[...]`, `Tuple[...]`,
-  `Dict[...]`, and missing required/items in conversion; 9 unit tests pass.
+  `Dict[...]`, and missing required/items in conversion; 10 unit tests pass.
 - Changed by the corrected protocol: prompt tool schemas, legality/reward,
   training inputs, and therefore the trained model.
-- Not isolated: the current rerun does not include an ablation that separates
-  type parsing, `items`, and required inference. In particular, the 74→86
-  shift cannot be attributed to required inference alone.
+- Controlled 2×2 ablation: type/items +2.5pp on ToolShift, required inference
+  0.0; fixed equals types. The old 74 checkpoint is not reproduced by fresh
+  legacy retraining (84.5); the historical 74→86 gap is not solely schema.
 - Not fixed: xLAM's inherent declared-type vs gold-type noise. Strict vs
   semantic exact is still reported separately.
 - Not changed: raw query/tool/answer labels and supervised token count.

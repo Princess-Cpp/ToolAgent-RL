@@ -61,6 +61,8 @@ def main() -> int:
         raise TypeError("xLAM raw JSON must be a list")
     print(f"raw items: {len(raw)}", flush=True)
 
+    # Deterministic shuffle of all raw indices; consume the first accepted
+    # examples until num_samples is reached (sampling without replacement).
     rng = random.Random(args.seed)
     indices = list(range(len(raw)))
     rng.shuffle(indices)
@@ -116,6 +118,8 @@ def main() -> int:
     if args.val_size >= len(accepted):
         raise ValueError("val-size must be smaller than the number of accepted samples")
 
+    # Independently re-shuffle the accepted SFT pool before the 900/100 split.
+    # With the default seed=42, this split uses seed 43.
     split_rng = random.Random(args.seed + 1)
     split_rng.shuffle(accepted)
     val_rows = accepted[: args.val_size]

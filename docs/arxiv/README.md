@@ -7,12 +7,12 @@ It is a **technical report / preprint**, not a peer-reviewed paper.
 
 | file | purpose |
 |---|---|
-| `ABSTRACT.txt` | plain-text abstract, 1,713 chars / 266 words |
+| `ABSTRACT.txt` | plain-text abstract, 1,398 chars / 215 words |
 | `METADATA.md` | title, comments, keywords, categories, license, submission notes |
 | `AUTHOR_INFO.md` | author block and LaTeX author snippet |
-| `PUBLIC_TECHNICAL_REPORT.pdf` | path-sanitized public PDF (7 pages) |
+| `PUBLIC_TECHNICAL_REPORT.pdf` | path-sanitized public PDF (8 pages) |
 | `PUBLIC_TECHNICAL_REPORT.md` | the public Markdown source |
-| `PUBLIC_TECHNICAL_REPORT.zh-CN.pdf` | Chinese reading copy (6 pages) |
+| `PUBLIC_TECHNICAL_REPORT.zh-CN.pdf` | Chinese reading copy (7 pages) |
 | `PUBLIC_TECHNICAL_REPORT.zh-CN.md` | Chinese Markdown source |
 
 The Chinese version is a reading copy only; the arXiv submission uses the
@@ -29,7 +29,7 @@ English PDF.
    - License: CC BY 4.0 (or arXiv default; choose deliberately)
 4. Paste `ABSTRACT.txt` into the abstract field.
 5. Paste the comments field from `METADATA.md`:
-   `7 pages, 7 tables, 2 appendices. Technical report; not peer reviewed. Code: https://github.com/Princess-Cpp/ToolAgent-RL`
+   `8 pages, 8 tables, 2 appendices. Technical report; not peer reviewed. Code: https://github.com/Princess-Cpp/ToolAgent-RL`
 6. Upload `PUBLIC_TECHNICAL_REPORT.pdf` as the manuscript. This is a PDF-first
    submission; if arXiv requires a LaTeX source, generate and compile a LaTeX
    version first.

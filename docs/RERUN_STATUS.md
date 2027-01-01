@@ -25,16 +25,17 @@ The fixed conversion changes 66,430 / 362,482 parameter types (18.33%) and makes
 parameters receive inferred `items`. The assistant answers and supervised token
 count (71,780 train / 7,913 val) are unchanged.
 
-`required` is a heuristic inference, not a recovered ground-truth label. The
-current rerun does not isolate type parsing, `items`, and required inference in
-a component ablation.
+`required` is a heuristic inference, not a recovered ground-truth label. A
+controlled 2×2 0.8B ablation now separates the components: type/items +2.5pp
+on ToolShift, required inference no measurable effect; it is summarized in
+Section 6.4 of the public technical report.
 
 ## 2. Corrected runs
 
 - One RTX 3090 24GB GPU.
 - SFT 900/100; RL prompts 500 (seed 43); RL-val 100 (seed 44); ToolShift-200.
 - Mask check passed: 900 train / 100 val, `failures=[]`.
-- Unit tests: `9 passed`.
+- Unit tests: `10 passed` (including the four-way schema-variant test).
 - Methods: SFT, SFT-extra, RFT, DPO, GRPO (2B G=8/30 steps; 0.8B G=16/50 steps,
   seeds 42/43); LoRA r=16/alpha=32; deterministic verifier reward.
 - RFT used 814 filtered trajectories; DPO used 90 pairs.
@@ -78,9 +79,12 @@ McNemar **p≈0.019**.
 
 - The old 0.8B SFT ToolShift result was 74.
 - The old 0.8B SFT checkpoint, re-evaluated with the corrected schema and
-  ToolShift data, still scores 74; the newly trained 0.8B SFT scores 86.
-- Therefore the 74→86 change comes from retraining, not from re-scoring the old
-  model.
+  ToolShift data, still scores 74; a fresh legacy-schema retraining scores
+  84.5, and fixed-schema SFT scores 86 (87 in the ablation replicate).
+- The controlled 2×2 ablation finds type/items +2.5pp, required inference 0.0,
+  and fixed = types. The historical 74→86 change is therefore not solely a
+  schema effect; the old 74 checkpoint is not reproduced by fresh legacy
+  retraining.
 - The old scale-reversal claim is withdrawn: SFT improves ToolShift at all
   three scales.
 

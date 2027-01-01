@@ -8,9 +8,9 @@
 
 本报告呈现一项面向可复现性的研究：工具调用语言模型的 verifier-based 后训练。最初的单卡对比包括 SFT、SFT-extra、verifier 过滤的自训练（RFT）、DPO 和 GRPO，数据来自公开 xLAM。研究中发现，公开 xLAM 60k 文件没有数据卡所说的 `required` 字段，并使用了 Python 风格的类型注解（`int, optional`、`List[...]`、`Tuple[...]`、`Dict[...]`）。原始转换器错误解析了这些注解，并把几乎所有参数都当成可选。修复转换器后，18.33% 的参数类型发生变化；按推断规则，25.43% 的参数变成 required；22,196 / 26,447 个数组参数获得推断的 `items`。所有 SFT 和 RL 实验都重建并重跑。
 
-在修复后的协议下，SFT 在三个规模上都提升了 ToolShift-200：0.8B 从 80.5 到 86，2B 从 80 到 88，4B 从 84 到 90.5（语义完全匹配）。0.8B 上，SFT−base 的配对差异为 +5.5 个百分点（95% CI [1.5, 10.0]，McNemar p≈0.019）。旧结论“0.8B SFT 导致负迁移”（80.5→74，p≈0.072）被撤回：旧模型在修复后的评测下仍为 74，而新训练的 0.8B SFT 为 86。
+在修复后的协议下，SFT 在三个规模上都提升了 ToolShift-200：0.8B 从 80.5 到 86，2B 从 80 到 88，4B 从 84 到 90.5（语义完全匹配）。0.8B 上，SFT−base 的配对差异为 +5.5 个百分点（95% CI [1.5, 10.0]，McNemar p≈0.019）。旧模型在修复后的评测下仍为 74，但新训练的 legacy SFT 为 84.5、fixed SFT 为 86（消融复现为 87）；因此历史 74→86 的差距不能只归因于 schema 修复。
 
-2B 上，三个 held-out 集都最好的单一方法是 SFT-extra，它在 500 条 RL prompt 的 gold 答案上继续训练：xLAM-val / RL-val / ToolShift 为 83 / 83 / 90.5。RFT（81 / 82 / 90.5）和 DPO（80 / 80 / 90.5）提升了 ToolShift，但没有超过 SFT-extra；2B GRPO 没有 held-out 增益（9/30 可用组）。0.8B 上，GRPO 对 seed 很敏感：两个 seed 的 ToolShift 分别为 89 和 80.5，均值 84.75，低于 SFT 的 86。这些结果被解释为**没有稳定 RL 增益**：在这个单轮、小规模设置中，数据基线和 schema 审计比选择哪一种 RL 方法更重要。本报告记录了修复后的数字、pre-fix/corrected 对照以及限制；它不是方法论文，也不声称 RL 能普遍提升工具调用。
+2B 上，三个 held-out 集都最好的单一方法是 SFT-extra，它在 500 条 RL prompt 的 gold 答案上继续训练：xLAM-val / RL-val / ToolShift 为 83 / 83 / 90.5。RFT（81 / 82 / 90.5）和 DPO（80 / 80 / 90.5）提升了 ToolShift，但没有超过 SFT-extra；2B GRPO 没有 held-out 增益（9/30 可用组）。0.8B 上，GRPO 对 seed 很敏感：两个 seed 的 ToolShift 分别为 89 和 80.5，均值 84.75，低于 SFT 的 86。0.8B 上的 2×2 schema 消融把 type/items 解析和 required 推断分开：相对于重新训练的 legacy 基线（84.5），修复 type/items 得到 87.0（+2.5 个百分点，95% CI [0.5, 5.0]，exact McNemar p≈0.0625）；required 推断单独为 84.5，加在 type/items 修复上也没有变化。xLAM-val 没有相应增益（legacy 73.0，fixed 72.0）。这些结果仍与**没有稳定 RL 增益**一致：在这个单轮、小规模设置中，数据基线和 schema 审计比选择哪一种 RL 方法更重要。本报告记录了修复后的数字、pre-fix/corrected 对照、组件消融以及限制；它不是方法论文，也不声称 RL 能普遍提升工具调用。
 
 **关键词：** 工具调用；verifier-based RL；GRPO；DPO；数据质量；schema 审计；可复现性；无稳定 RL 增益
 
@@ -22,12 +22,12 @@
 
 > 在强 SFT 基线之后，RFT、DPO、GRPO 是否可靠地改善 held-out 工具调用行为？一个声称的 OOD 效应是否对数据转换管线稳健？
 
-最初的运行产生了一个醒目的规模相关结果：SFT 在 2B 和 4B 上提升了 ToolShift-200，但在 0.8B 上看起来下降了（80.5→74）。这本来可以是一个“小模型负迁移”的可发表故事。在提交之前，对 xLAM 工具 schema 转换进行了审计。检查发现，原始管线没有正确解析公开数据的非标准类型注解，把几乎所有参数都推断为可选，并且遗漏了数组 `items`。修复转换器并重跑后，0.8B 的负迁移结果消失：SFT 在三个规模上都提升了 ToolShift。
+最初的运行产生了一个醒目的规模相关结果：SFT 在 2B 和 4B 上提升了 ToolShift-200，但在 0.8B 上看起来下降了（80.5→74）。在提交之前，对 xLAM 工具 schema 转换进行了审计。检查发现，原始管线没有正确解析公开数据的非标准类型注解，把几乎所有参数都推断为可选，并且遗漏了数组 `items`。修复并重跑后，旧 0.8B checkpoint 在修复后的评测下仍为 74，但新训练的 SFT 在 legacy schema 下为 84.5、在 fixed schema 下为 87；原始的“小模型负迁移”不再作为一般结论成立。同时，旧 74 checkpoint 无法由新的 legacy 重训复现，因此 74→86 的差距不能只归因于 schema 修复。
 
 本报告有三项贡献：
 
-1. **一个带来具体后果的 schema 审计发现。** 转换器影响了 18.33% 的参数类型和 25.43% 的 required 标记，改变了 prompt 和 verifier，并推翻了一个核心实证结论。
-2. **一个修复后的受控对比。** 本报告给出 0.8B/2B/4B 的 SFT 配对统计、包含 SFT-extra/RFT/DPO/GRPO 的 2B 方法网格，以及 0.8B GRPO 的两个 seed。
+1. **一个范围有限的 schema 审计发现。** 转换器影响了 18.33% 的参数类型和 25.43% 的 required 标记，并改变了 prompt 和 verifier。2×2 消融显示，type/items 修复在 0.8B ToolShift 上带来 +2.5 个百分点，required 推断没有可测效应；历史 74→86 的差距无法由新的 legacy 重训复现。
+2. **一个修复后的受控对比。** 本报告给出 0.8B/2B/4B 的 SFT 配对统计、包含 SFT-extra/RFT/DPO/GRPO 的 2B 方法网格、0.8B GRPO 的两个 seed，以及 0.8B schema 组件消融。
 3. **没有稳定 RL 增益，表述保持克制。** 在修复后的数据上，gold 数据的 SFT-extra 是 2B 最强基线；2B GRPO 没有 held-out 增益；0.8B GRPO 对 seed 敏感。本报告不声称 RL 无用，也不声称 SFT 普遍更好。
 
 ## 2. 相关工作
@@ -64,13 +64,14 @@
 | SFT val 总 token | 68,529 → 69,353 |
 | SFT 被监督 token，train / val | 71,780 / 7,913（不变） |
 
-被监督 token 数不变很重要：assistant 目标没有变；改变的是展示给模型的 schema，以及 legality/reward 使用的 schema。没有改写 xLAM 的答案。
+被监督 token 数不变很重要：assistant 目标没有变；改变的是展示给模型的 schema，以及 legality/reward 使用的 schema。没有改写 xLAM 的答案。这些数字量化的是转换变化，不是性能影响；受控消融见第 6.4 节。
 
 ### 3.3 数据划分
 
+- **xLAM holdout**：xLAM 中未参与 SFT 训练的 100 条验证样本。
 - **SFT**：900 train / 100 validation；assistant-only mask。
 - **RL prompt**：500 条（seed 43），与 1,000 条 SFT raw id 不相交。
-- **RL-val**：100 条（seed 44），与 SFT 和 500 条 RL prompt 均不相交。
+- **RL-val**：100 条（seed 44），与 SFT 和 500 条 RL prompt 均不相交；用于检验未用于 SFT/RL 训练的同分布 prompt 泛化。
 - **ToolShift-200**：200 条 held-out 提示，覆盖 5 个领域的 20 个新 API（160 条单调用，40 条双调用；每条 6 个候选工具）。从未用于训练。
 
 修复后的划分和旧的 pre-fix 产物都保留在私有存储中用于审计。公开仓库包含数据生成脚本和 manifest，但不包含完整 processed 数据。
@@ -100,7 +101,7 @@ RFT 使用 814 条过滤轨迹；DPO 使用 90 对。GRPO 通过 `model.disable_
 
 ## 5. 评测协议
 
-Greedy decoding，`max_new_tokens=256`，修复后的运行 batch size 4。semantic exact 是主指标；同时报告 format、legality、tool-name exact/F1、参数字段准确率、组内 reward 方差和可用组比例。
+Greedy decoding，`max_new_tokens=256`，修复后的运行 batch size 4。"semantic exact" 是既有的 `tool_call_exact_semantic` 指标，不是新指标；"held-out semantic exact" 指在未参与训练的评估集（xLAM holdout、RL-val、ToolShift-200）上计算的同一指标。同时报告 format、legality、tool-name exact/F1、参数字段准确率、组内 reward 方差和可用组比例。
 
 配对比较使用 10,000 次 prompt id bootstrap（seed 42）和 exact McNemar。单比例区间使用 Wilson。主要比较基于同一批 prompt id；两个独立二项分布区间不作为配对检验。
 
@@ -114,7 +115,7 @@ Greedy decoding，`max_new_tokens=256`，修复后的运行 batch size 4。seman
 | 2B | 77 | 81 | 80 | 88 |
 | 4B | 78 | 84 | 84 | 90.5 |
 
-SFT 在三个规模上都提升了 ToolShift。0.8B SFT−base 的 ToolShift 配对差异为 **+5.5 个百分点**，95% CI **[1.5, 10.0]**，McNemar **p≈0.019**。旧 0.8B SFT checkpoint 在修复后的 schema 和 ToolShift 数据上重新评测仍为 74；新训练的 0.8B SFT 为 86。因此该变化是重新训练效应，不是仅仅重新打分。
+SFT 在三个规模上都提升了 ToolShift。0.8B SFT−base 的 ToolShift 配对差异为 **+5.5 个百分点**，95% CI **[1.5, 10.0]**，McNemar **p≈0.019**。旧 0.8B SFT checkpoint 在修复后的 schema 和 ToolShift 数据上重新评测仍为 74；新训练的 fixed-schema SFT 为 86，消融中的新复现为 87；新的 legacy-schema 重训为 84.5（第 6.4 节）。因此历史 74→86 的差距包含很大的 run 特定成分，不能只归因于 schema 修复。
 
 ### 6.2 2B 后训练网格
 
@@ -149,13 +150,26 @@ ToolShift 配对比较：
 
 两个 seed 差异明显。均值在 ToolShift 上低于 SFT，RL-val/xLAM 也没有超过 SFT。组统计为 16/50（32%）和 22/50（44%）可用组，平均 reward 0.8722 和 0.8666。
 
+### 6.4 0.8B schema 组件消融
+
+为了区分转换器的两类变化，从同一 base 训练了四个 0.8B SFT 模型；数据行、seed 42、50 步和学习率 2e-5（与报告中的固定 0.8B SFT 相同）均一致，只有工具转换不同：
+
+| 条件 | type/items | required | ToolShift | xLAM-val |
+|---|---|---:|---:|---:|
+| legacy | 旧 | 旧 | 84.5 | 73.0 |
+| types | 修复 | 旧 | **87.0** | 73.0 |
+| required | 旧 | 修复 | 84.5 | 72.0 |
+| fixed | 修复 | 修复 | **87.0** | 72.0 |
+
+ToolShift 上，`types` 减 `legacy` 为 **+2.5 个百分点**（95% CI [0.5, 5.0]；exact McNemar p≈0.0625）；`required` 减 `legacy` 为 0.0；`fixed` 减 `types` 为 0.0。也就是说，type/items 修复带来了这个小型、边际的增益，而 required 推断单独没有可测效应。xLAM-val 上没有相应增益（legacy 73.0，fixed 72.0）。新的 fixed 模型为 87，而不是报告中的 86；这个一条样本级别的差异被记录，而不是被抹平。原始 74 checkpoint 没有被新的 legacy 运行复现；见第 7.1 节。
+
 ## 7. 分析
 
-### 7.1 旧的负迁移发现是 schema 人为产物
+### 7.1 旧的负迁移结论及其归因边界
 
-pre-fix 报告声称 SFT 在 0.8B 降低了 ToolShift，而 2B/4B 提升。在修复后的转换器下，SFT 在三个规模上都提升 ToolShift。旧 0.8B SFT checkpoint 在修复后的评测下仍为 74；新 0.8B SFT 为 86。旧规模反转结论因此撤回。
+pre-fix 报告声称 SFT 在 0.8B 降低了 ToolShift，而 2B/4B 提升。旧 0.8B SFT checkpoint 在修复后的评测下仍为 74，但新训练的 SFT 在 legacy schema 下为 84.5、fixed schema 下为 86（消融复现为 87）。因此旧 checkpoint 是当前训练管线中的低值离群点。由于旧数据与新的 legacy 运行使用相同的 900 条数据（messages、tools、gold calls 均一致），74→84.5 的差距不能由 schema 变化解释；它可能来自训练 run/seed 或历史环境，本报告没有解决这一点。
 
-这是本报告的核心方法学教训：一个转换器 bug 改变了 18.33% 的参数类型和 25.43% 的 required 标记，足以反转一个头条结果。一个负迁移判断应当同时给出 schema/数据审计和旧模型对照。
+第 6.4 节的受控 2×2 消融给出了小得多的 schema 效应：ToolShift 上 type/items +2.5 个百分点、required 推断 0.0。因此 74→86 的比较高估了 schema 贡献。schema 审计在方法学上仍重要，但它应被描述为改变了 prompt 和 verifier，而不是十二点摆幅的唯一原因。一个负迁移判断需要 schema/数据审计和同协议重训对照，而不仅是对旧 checkpoint 重新打分。
 
 ### 7.2 数据基线很强
 
@@ -167,17 +181,19 @@ pre-fix 报告声称 SFT 在 0.8B 降低了 ToolShift，而 2B/4B 提升。在�
 - RFT/DPO 提升了 ToolShift，但没有超过 SFT-extra；xLAM 持平或下降。
 - 0.8B GRPO 依赖 seed（ToolShift 89 对 80.5）；两个 seed 均值低于 SFT。
 - 2B 和 0.8B 的 G、步数、模型规模和硬件不同；数据不支持干净的规模因果结论。
-- 修复后的协议仍使用启发式 required 推断，且没有把 type 解析、items 和 required 推断分开的组件消融。
+- 修复后的协议仍使用启发式 required 推断。2×2 消融发现 type/items 效应很小、required 无可测效应；旧 74 checkpoint 无法由新的 legacy 重训复现。
 
 ## 8. 局限
 
 1. **没有执行级验证。** Verifier 检查 schema 和参数匹配，不检查真实工具执行或最终状态；没有多轮 observation、工具失败或过程奖励。
 2. **证据基础小。** 100/200 条评测 prompt、500 条 RL prompt、小模型。2B 方法网格是单 seed；4B 没有 RL；只有 0.8B GRPO 有两个 seed。
 3. **RL 预算不匹配。** 2B GRPO 为 G=8/30 步，0.8B 为 G=16/50 步；SFT/DPO/RFT 步数也不同。这不是干净的 compute-matched 对比。
-4. **启发式 required 推断。** 官方 xLAM 文件没有 ground-truth required 字段。这里使用的规则是协议选择；没有组件消融，因此不能把 74→86 单独归因于 required 推断。
+4. **启发式 required 推断。** 官方 xLAM 文件没有 ground-truth required 字段。这里使用的规则是协议选择。2×2 消融发现 required 推断在这些终点上没有可测效应。
 5. **单一数据集。** ToolShift 是合成的；只用了 xLAM。不能排除污染。
 6. **没有 learned reward model 基线。** 这是确定性 verifier 研究，不是 verifier 与 learned RM 的对比。
-7. **Artefact 范围。** 公开仓库包含代码、文档和小型 ToolShift 划分；完整数据、权重和日志在私有存储。完整独立复现需要访问这些产物。
+7. **旧 checkpoint 异常。** 原始 0.8B SFT checkpoint 仍为 74，而新的 legacy 重训为 84.5。原因尚未解决；训练 run/seed 效应是可能的，但没有运行多个 seed 的 SFT 消融。
+8. **消融范围。** 组件消融仅限 0.8B、单 seed，type 效应是边际的（p≈0.0625）。它使用固定 0.8B SFT 的学习率 2e-5；2e-4 的探索性运行未显示变体差异。该消融不能证明跨规模的一般性。
+9. **Artefact 范围。** 公开仓库包含代码、文档和小型 ToolShift 划分；完整数据、权重和日志在私有存储。完整独立复现需要访问这些产物。
 
 ## 9. 复现与产物
 
@@ -189,7 +205,7 @@ pre-fix 报告声称 SFT 在 0.8B 降低了 ToolShift，而 2B/4B 提升。在�
 
 ## 10. 结论
 
-本报告记录了一次修复后的工具调用语言模型 verifier-based 后训练对比，以及一个范围有限的负向发现：正确修复 xLAM schema 后，SFT 在三个规模上都提升了 ToolShift，SFT-extra 是 2B 最强基线，2B GRPO 没有 held-out 增益，0.8B GRPO 对 seed 敏感。最重要的教训是方法学的：一个 schema 转换 bug 可以推翻一个头条结论，而 gold 数据基线可能强于正在比较的 RL 方法。因此本工作定位为技术报告和审计，而不是“RL 提升工具调用”的证据。
+本报告记录了一次修复后的工具调用语言模型 verifier-based 后训练对比，以及一个范围有限的负向发现：正确修复 xLAM schema 后，SFT 在三个规模上都提升了 ToolShift，SFT-extra 是 2B 最强基线，2B GRPO 没有 held-out 增益，0.8B GRPO 对 seed 敏感。组件消融进一步收紧了 schema 教训：type/items 修复在 0.8B ToolShift 上贡献 +2.5 个百分点，required 推断没有可测效应，原始 74 checkpoint 无法由新的 legacy 重训复现。最重要的方法学教训是：schema 转换变化必须配合受控重训对比，而不仅是对旧 checkpoint 重新打分。Gold 数据基线也可能强于正在比较的 RL 方法。因此本工作定位为技术报告和审计，而不是“RL 提升工具调用”的证据。
 
 ## 参考文献
 
@@ -219,15 +235,18 @@ pre-fix 数字只用于解释修订，不能与修复后结果混用。
 
 修复后的 0.8B SFT−base ToolShift 比较为 +5.5 个百分点，95% CI [1.5, 10.0]，McNemar p≈0.019。旧的“80.5→74、CI 含 0、p=0.072”结论撤回。
 
-**旧模型对照。** 旧 0.8B SFT checkpoint 在修复后的 ToolShift 数据和 schema 下重新评测，仍为 74%。新训练的 0.8B SFT 为 86%。因此 74→86 的变化来自重新训练，而不是仅重新打分。
+**旧模型对照。** 旧 0.8B SFT checkpoint 在修复后的 ToolShift 数据和 schema 下重新评测，仍为 74%。新训练的 fixed-schema SFT 为 86（消融复现为 87），而新的 legacy-schema 重训为 84.5。因此 74→86 的比较混合了旧 checkpoint 和新训练 run，不能读成 schema-only 效应。
 
-**归因限制。** 当前重跑没有包含将 type 解析、`items` 和 required 推断分开的消融。特别是，74→86 不能单独归因于 required 推断。原始 query/tool/answer 标签和被监督 token 数没有改变。
+**组件消融。** 第 6.4 节的 2×2 消融给出：ToolShift 上 legacy 84.5、types 87.0、required 84.5、fixed 87.0。type/items 修复为 +2.5 个百分点（p≈0.0625）；required 推断没有可测效应。原始 query/tool/answer 标签和被监督 token 数没有改变。旧 74 checkpoint 无法由新的 legacy 重训复现，原因仍未解决。
 
 ## 附录 B：指标定义
 
+- **xLAM holdout**：xLAM 中未参与 SFT 训练的 100 条验证样本。
+- **RL-val**：100 条 held-out RL prompt，与 SFT 和 500 条 RL 训练 prompt 均不相交；用于检验未用于训练的同分布 prompt 泛化。
 - **format**：assistant 是否输出可解析的 tool-call XML。
 - **legal**：每个预测调用是否符合 schema 和 required 字段。
 - **tool-name exact / F1**：预测工具名是否匹配 gold 调用。
 - **strict exact**：预测调用是否与声明的 schema-typed gold 调用完全一致。
-- **semantic exact**：按 gold/API 类型归一化后，预测调用是否匹配；用于处理 xLAM 的声明类型与 gold 类型噪声。
+- **semantic exact**：按 gold/API 类型归一化后，预测调用是否匹配；用于处理 xLAM 的声明类型与 gold 类型噪声。这是既有的 `tool_call_exact_semantic` 指标，不是新指标。
+- **held-out semantic exact**：在 held-out 评估集（xLAM holdout、RL-val、ToolShift-200）上计算的 semantic exact；不是新指标。
 - **usable group（GRPO）**：reward 方差不全为零、因而组内归一化 advantage 不为零的 prompt 组。

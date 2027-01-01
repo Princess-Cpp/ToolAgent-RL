@@ -1,19 +1,39 @@
 # Schema component ablation plan
 
-Status: **CPU-side implementation done; GPU runs not started.** This is the next
-step after the corrected technical report.
+Status: **completed on 2027-01-01; GPU instance stopped.** The ablation is
+reported in Section 6.4 of the public technical report.
 
 ## Question
 
-The corrected report shows that fixing the xLAM schema converter changes 0.8B
-SFT ToolShift from 74 to 86. The converter changed three things at once:
+The corrected report originally observed 0.8B SFT ToolShift 74→86 after the
+schema fix. The converter changed three things at once:
 
 1. Python-like type annotations (`int, optional`; `List[...]`; `Tuple[...]`);
 2. `items` / `additionalProperties` for containers;
 3. `required` inference when the released file has no `required` key.
 
-We do not yet know which component causes the change. The goal is to isolate
-the training-side effect without confounding it with an evaluation-side change.
+The goal was to isolate the training-side effect without confounding it with an
+evaluation-side change. The controlled rerun shows that the old 74 checkpoint
+is not reproduced by fresh legacy-schema training; the schema-component effect
+is much smaller than the historical gap.
+
+## Results
+
+All four conditions used the same 900/100 rows, seed 42, 50 steps, and
+learning rate 2e-5 (the fixed 0.8B SFT setting):
+
+| condition | ToolShift | xLAM-val |
+|---|---:|---:|
+| `legacy` | 84.5 | 73.0 |
+| `types` | 87.0 | 73.0 |
+| `required` | 84.5 | 72.0 |
+| `fixed` | 87.0 | 72.0 |
+
+On ToolShift, `types`−`legacy` is +2.5pp (95% CI [0.5, 5.0], exact McNemar
+p≈0.0625); `required`−`legacy` is 0.0; `fixed`−`types` is 0.0. The old 74
+checkpoint is not reproduced by fresh legacy retraining (84.5). The fresh fixed
+model is 87, versus the report's 86. The component effect is therefore small
+and borderline, and required inference has no measurable effect here.
 
 ## Factorial conditions
 
@@ -57,7 +77,8 @@ for v in legacy types required fixed; do
 done
 ```
 
-3. Train one 0.8B SFT adapter per variant with the same budget:
+3. Train one 0.8B SFT adapter per variant with the same budget. The 0.8B
+   fixed SFT uses LR 2e-5; 2B/4B fixed SFT uses LR 2e-4, so do not mix scales:
 
 ```bash
 python scripts/train_sft.py \
@@ -66,7 +87,7 @@ python scripts/train_sft.py \
   --val-file data/ablation/$v/val.jsonl \
   --output-dir outputs/ablation/sft_08b_$v \
   --max-seq-len 2048 --max-steps 50 --gradient-accumulation-steps 8 \
-  --learning-rate 2e-4 --warmup-steps 10 \
+  --learning-rate 2e-5 --warmup-steps 10 \
   --lora-r 16 --lora-alpha 32 --lora-dropout 0.05 \
   --eval-every 50 --save-steps 50 --seed 42
 ```
@@ -84,8 +105,8 @@ python scripts/evaluate.py \
 ```
 
 Repeat on `data/fixed/val.jsonl` (xLAM-val). Use the same seed and evaluation
-protocol as the report. The old model control is already known: the pre-fix
-0.8B SFT under fixed ToolShift evaluation scores 74; the fixed model scores 86.
+protocol as the report. The old model control remains 74; the fresh fixed model
+scores 87, and fresh legacy training scores 84.5.
 
 ## Primary endpoint
 
@@ -102,18 +123,19 @@ Secondary endpoints:
 - optional: evaluate each model under its own variant ToolShift schema to
   measure the evaluation-side prompt effect separately.
 
-## Expected interpretation
+## Observed interpretation
 
-- If `required` alone moves most of 74→86, the effect is mainly required-field
-  supervision / legality.
-- If `types` alone moves most of it, the effect is mainly annotation/items
-  parsing.
-- If only `fixed` reproduces the result, the components interact.
-- If `types` and `required` move in opposite directions, report the
-  interaction rather than forcing a one-factor story.
+- `required` alone does not move ToolShift (84.5, same as legacy); required
+  inference has no measurable effect in this protocol.
+- `types` alone reaches 87.0, equal to `fixed`; type/items parsing accounts for
+  the +2.5pp.
+- `fixed` does not exceed `types`; there is no additional interaction gain.
+- On xLAM-val there is no gain (legacy 73.0, fixed 72.0).
+- The old 74 checkpoint is not reproduced by fresh legacy retraining (84.5), so
+  the historical 74→86 gap is not a clean schema effect.
 
-The report's claim should be updated only after the four models are run. Do not
-attribute 74→86 to `required` or to any single component before that.
+The public report now includes the ablation and the old-checkpoint caveat. Do
+not attribute the historical 74→86 gap to `required` or to the schema fix alone.
 
 ## Cost and priority
 

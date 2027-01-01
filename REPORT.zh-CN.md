@@ -4,6 +4,8 @@
 **范围：** 单卡 24GB 上的工具调用后训练（Qwen3.5-0.8B/2B/4B）  
 **重要说明：** 本报告取代 2026-12-27 的旧结果。下面所有数字都是在修复工具 schema 转换器后，重建数据并重新训练/评测得到的。
 
+**schema 组件更正（2027-01-01）：** 受控 2×2 消融显示 type/items 解析在 0.8B ToolShift 上贡献 +2.5 个百分点，required 推断没有可测效应。原始 74 checkpoint 无法由新的 legacy-schema 重训复现（84.5）。因此下面第 6.1 节和附录 A 中把 74→86 归因于 schema 的结论已被取代；见 [`PUBLIC_TECHNICAL_REPORT.zh-CN.md`](docs/arxiv/PUBLIC_TECHNICAL_REPORT.zh-CN.md)。
+
 ## 摘要
 
 我们研究工具调用语言模型的后训练：SFT、verifier 过滤的自训练（RFT）、DPO 和 GRPO。旧版本使用的转换器会误读 xLAM 的类型标注，并且错误推断 required 字段。修复类型解析、数组 `items` 和 required 推断后，我们重建 SFT/RL 数据，在 0.8B/2B/4B 上重跑了全部 SFT、RFT、DPO 和 GRPO。
@@ -130,9 +132,9 @@ ToolShift 配对比较：
 
 ## 6. 分析
 
-### 6.1 旧的负迁移结果是数据/schema 问题
+### 6.1 旧的负迁移结果及其有限的 schema 归因
 
-旧报告声称 SFT 在 0.8B 把 ToolShift 从 80.5 降到 74，而 2B/4B 提升。修复转换器后，新 SFT 在三个规模都提升 ToolShift。旧 0.8B SFT checkpoint 在修复后评测下仍为 74，而新训练的 0.8B SFT 为 86。因此旧的规模反转结论撤回；它不是本设置下 SFT 的稳定性质。
+旧报告声称 SFT 在 0.8B 把 ToolShift 从 80.5 降到 74，而 2B/4B 提升。旧 0.8B SFT checkpoint 在修复后评测下仍为 74，而新的 SFT 在 legacy schema 下为 84.5、fixed schema 下为 86（消融复现为 87）。因此旧的规模反转结论作为一般结果撤回，但旧 checkpoint 无法由新的 legacy 重训复现。受控 2×2 消融发现 type/items +2.5 个百分点、required 推断 0.0；74→86 的差距不能只归因于 schema。
 
 ### 6.2 数据基线很强
 
@@ -209,13 +211,13 @@ ToolShift 配对比较：
 
 ### A.3 对照：旧模型用修复后评测
 
-为区分“重新评测”与“重新训练”，旧 0.8B SFT checkpoint（`outputs/sft_08b_merged`）在修复后的 ToolShift 数据和 schema 下重新评测，仍是 **74%**；新训练的 0.8B SFT 是 **86%**。因此 74→86 来自用修复后数据/schema 重新训练，而不是只给旧模型换了评分。
+为区分“重新评测”与“重新训练”，旧 0.8B SFT checkpoint（`outputs/sft_08b_merged`）在修复后的 ToolShift 数据和 schema 下重新评测，仍是 **74%**；新的 legacy-schema 重训为 **84.5%**，fixed-schema SFT 为 **86%**（消融复现为 87%）。因此历史 74→86 比较混合了旧 checkpoint 和新训练 run，不能读成 schema-only 效应。
 
 ### A.4 能归因和不能归因的部分
 
-- **明确修好**：`int, optional`、`List[...]`、`Tuple[...]`、`Dict[...]` 的解析，以及 required/items 的转换；9 项单测通过。
+- **明确修好**：`int, optional`、`List[...]`、`Tuple[...]`、`Dict[...]` 的解析，以及 required/items 的转换；10 项单测通过。
 - **随修复协议改变**：prompt 的工具 schema、legality/reward、训练输入，以及因此训练出的模型。
-- **没有做归因消融**：当前重跑没有单独比较只修 type/items 和加入 required 推断的影响；因此 **74→86 不能单独归因于 required 推断**。
+- **受控 2×2 消融**：ToolShift 上 type/items +2.5pp、required 推断 0.0；fixed 等于 types。旧 74 checkpoint 无法由新的 legacy 重训复现（84.5）；历史 74→86 不是单纯的 schema 效应。
 - **没有修**：xLAM 本身的 declared type 与 gold type 不一致；仍然分别报告 strict 和 semantic exact。
 - **没有改**：raw query/tool/answer 标签；被监督 token 数不变。
 
