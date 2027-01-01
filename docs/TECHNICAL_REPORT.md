@@ -210,8 +210,9 @@ method.
 RFT used 814 filtered trajectories; DPO used 90 pairs. GRPO reference sharing
 uses the same SFT weights through `model.disable_adapter()`, avoiding a second
 model copy. Rollouts use Hugging Face generation; the reported experiments did
-not use vLLM. A post-hoc vLLM 0.36 base-model engine check is documented
-separately in the repository and does not enter the reported numbers.
+not use vLLM. A post-hoc vLLM 0.36 engine check on the base and SFT-LoRA
+models is documented separately in the repository and does not enter the
+reported numbers.
 
 **Budgets.** SFT: 50 steps (0.8B/4B), 100 steps (2B). SFT-extra/RFT: 50 steps.
 DPO: 20 steps. GRPO: 2B G=8, 30 steps; 0.8B G=16, 50 steps with seeds 42 and

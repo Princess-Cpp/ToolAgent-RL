@@ -89,7 +89,7 @@ The verifier is deterministic: format hard gate, legality, tool-name F1,
 argument-field accuracy and semantic exact. GRPO uses the same SFT weights as
 reference via `model.disable_adapter()`. Rollouts use HF generation; vLLM is
 not required for the reported single-GPU results. A post-hoc vLLM 0.36 check
-on the base 0.8B model is documented in
+on the base and SFT-LoRA 0.8B models is documented in
 [`docs/VLLM_BENCHMARK.md`](docs/VLLM_BENCHMARK.md).
 
 ## Evaluation
@@ -101,10 +101,11 @@ on the base 0.8B model is documented in
 - Greedy decoding, 256 new tokens; batch size 4 for the corrected runs.
 - Metrics: format, legality, tool-name exact/F1, strict and semantic exact,
   parameter-field accuracy, group reward variance and usable-group rate.
-- vLLM engine check: on base Qwen3.5-0.8B / ToolShift-200, vLLM 0.36.0 and HF
-  both reach 81.5% semantic exact; vLLM runs 200 prompts in 4.42s after a
-  26.0s cached load. See [`docs/VLLM_BENCHMARK.md`](docs/VLLM_BENCHMARK.md) for
-  the setup and caveats.
+- vLLM engine check: on Qwen3.5-0.8B / ToolShift-200, vLLM 0.36.0 reproduces
+  semantic exact at base 81.5% and SFT-LoRA 87.0% (HF 81.5% / 86.5%); 200
+  prompts take 4.4s / 9.3s after cached loads of ~26s. Single GPU; no
+  tensor-parallel or rollout integration. See
+  [`docs/VLLM_BENCHMARK.md`](docs/VLLM_BENCHMARK.md).
 
 ## Results
 

@@ -99,7 +99,7 @@ reward = 0.10*legal + 0.20*name_f1 + 0.50*arg_field_acc + 0.20*semantic_exact
 
 **SFT-extra 是项目内部的数据基线名称，不是标准方法名。** 它指在 SFT 模型上、用同一批 500 条 RL prompt 的 gold 答案继续做第二阶段 SFT；不是额外多训几轮 SFT，也不是 RL 方法。
 
-RFT 使用 814 条过滤轨迹；DPO 使用 90 对。GRPO 通过 `model.disable_adapter()` 复用同一份 SFT 权重作为参考，避免第二份模型副本。Rollout 使用 Hugging Face 生成；报告中的实验未使用 vLLM。另有一个 base 模型的 vLLM 0.36 工程检查，单独记录在仓库中，不计入报告数字。
+RFT 使用 814 条过滤轨迹；DPO 使用 90 对。GRPO 通过 `model.disable_adapter()` 复用同一份 SFT 权重作为参考，避免第二份模型副本。Rollout 使用 Hugging Face 生成；报告中的实验未使用 vLLM。另有一个 base/SFT-LoRA 模型的 vLLM 0.36 工程检查，单独记录在仓库中，不计入报告数字。
 
 **预算。** SFT：0.8B/4B 50 步，2B 100 步。SFT-extra/RFT：50 步。DPO：20 步。GRPO：2B 为 G=8、30 步；0.8B 为 G=16、50 步，seed 42 和 43。全部训练和评测使用单卡 24GB。
 

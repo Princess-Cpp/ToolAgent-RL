@@ -117,7 +117,9 @@ same 500 RL prompts; it is not extra general SFT or an RL method.
 
 Reference sharing uses the same SFT weights through `model.disable_adapter()`;
 no second 4B reference copy is loaded. Rollouts use HF generation; vLLM is not
-required for this single-GPU study.
+required for the reported single-GPU results. A post-hoc vLLM 0.36
+base/SFT-LoRA check is documented in
+[`docs/VLLM_BENCHMARK.md`](docs/VLLM_BENCHMARK.md).
 
 ## 4. Evaluation protocol
 

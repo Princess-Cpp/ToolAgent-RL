@@ -54,7 +54,7 @@
 
 **SFT-extra 是项目内部的数据基线名称，不是标准方法名。** 它指在 SFT 模型上、用同一批 500 条 RL prompt 的 gold 答案继续做第二阶段 SFT；不是额外多训几轮 SFT，也不是 RL 方法。
 
-Verifier 是确定性的：格式硬门控、合法性、工具名 F1、参数字段准确率和语义完全匹配。GRPO 通过 `model.disable_adapter()` 复用 SFT 权重作为参考，不需要第二份 4B 权重。rollout 用 HF 生成；报告中的单卡结果不要求 vLLM。另外做了一次 base Qwen3.5-0.8B 的 vLLM 0.36 工程检查，见 [`docs/VLLM_BENCHMARK.md`](docs/VLLM_BENCHMARK.md)。
+Verifier 是确定性的：格式硬门控、合法性、工具名 F1、参数字段准确率和语义完全匹配。GRPO 通过 `model.disable_adapter()` 复用 SFT 权重作为参考，不需要第二份 4B 权重。rollout 用 HF 生成；报告中的单卡结果不要求 vLLM。另外做了一次 base/SFT-LoRA Qwen3.5-0.8B 的 vLLM 0.36 工程检查，见 [`docs/VLLM_BENCHMARK.md`](docs/VLLM_BENCHMARK.md)。
 
 ## 评测
 
@@ -63,7 +63,7 @@ Verifier 是确定性的：格式硬门控、合法性、工具名 F1、参数�
 - **ToolShift-200**：200 条未见工具的 held-out test 提示；
 - greedy decoding、256 新 token；修复后统一 batch size 4；
 - 指标：格式、合法性、tool-name exact/F1、strict/semantic exact、参数字段准确率、组内 reward 方差、可用组比例。
-- vLLM 引擎检查：base Qwen3.5-0.8B / ToolShift-200 上，vLLM 0.36.0 与 HF 的 semantic exact 都是 81.5%；vLLM 200 条 4.42s，缓存后的加载 26.0s。设置与限制见 [`docs/VLLM_BENCHMARK.md`](docs/VLLM_BENCHMARK.md)。
+- vLLM 引擎检查：Qwen3.5-0.8B / ToolShift-200 上，vLLM 0.36.0 的 semantic exact 为 base 81.5%、SFT-LoRA 87.0%（HF 81.5% / 86.5%）；200 条分别 4.4s / 9.3s，缓存加载约 26s。单卡，未做 TP/rollout。设置与限制见 [`docs/VLLM_BENCHMARK.md`](docs/VLLM_BENCHMARK.md)。
 
 ## 结果
 
@@ -120,7 +120,7 @@ SFT 在**三个规模上都提升了 ToolShift**。0.8B 上，SFT−base 的 Too
 - `docs/arxiv/`：arXiv 提交外层材料（摘要、metadata、comments、分类建议、作者信息板式、去本地路径的公开版 PDF）。
 - `docs/PHASE1_SFT.md`：更新后的 Phase 1 SFT 报告。
 - `docs/RERUN_STATUS.md`：重跑与证据记录。
-- `docs/VLLM_BENCHMARK.md`：base 0.8B 的 vLLM 0.36 工程检查与限制。
+- `docs/VLLM_BENCHMARK.md`：base/SFT-LoRA 0.8B 的 vLLM 0.36 工程检查与限制。
 - `docs/EXPERIMENT_STEPS.md`：逐命令 SFT 指南。
 - 新产物：`data/fixed/`、`outputs/fixed_*`、`outputs/fixed_eval/`（私有共享存储）。
 - 旧 `data/processed/` 和 `outputs/` 保留作审计，不用于当前数字。

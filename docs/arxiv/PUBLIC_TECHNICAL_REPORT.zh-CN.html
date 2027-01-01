@@ -358,7 +358,7 @@ SFT；不是额外多训几轮 SFT，也不是 RL 方法。</p>
 <p>RFT 使用 814 条过滤轨迹；DPO 使用 90 对。GRPO 通过
 <code>model.disable_adapter()</code> 复用同一份 SFT
 权重作为参考，避免第二份模型副本。Rollout 使用 Hugging Face
-生成；报告中的实验未使用 vLLM。另有一个 base 模型的 vLLM 0.36
+生成；报告中的实验未使用 vLLM。另有一个 base/SFT-LoRA 模型的 vLLM 0.36
 工程检查，单独记录在仓库中，不计入报告数字。</p>
 <p><strong>预算。</strong> SFT：0.8B/4B 50 步，2B 100
 步。SFT-extra/RFT：50 步。DPO：20 步。GRPO：2B 为 G=8、30 步；0.8B 为

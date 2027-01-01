@@ -68,7 +68,7 @@
 
 **SFT-extra 是项目内部的数据基线名称，不是标准方法名。** 它指在 SFT 模型上、用同一批 500 条 RL prompt 的 gold 答案继续做第二阶段 SFT；不是额外多训几轮 SFT，也不是 RL 方法。
 
-参考模型通过 `model.disable_adapter()` 复用同一份 SFT 权重，不需要第二份 4B 参考模型。rollout 使用 HF 生成；本单卡研究不需要 vLLM。
+参考模型通过 `model.disable_adapter()` 复用同一份 SFT 权重，不需要第二份 4B 参考模型。rollout 使用 HF 生成；报告中的单卡结果不需要 vLLM。另有一个 base/SFT-LoRA 的 vLLM 0.36 工程检查，见 [`docs/VLLM_BENCHMARK.md`](docs/VLLM_BENCHMARK.md)。
 
 ## 4. 评测协议
 

@@ -40,6 +40,7 @@ def main() -> int:
     parser.add_argument("--output", required=True)
     parser.add_argument("--predictions", required=True)
     parser.add_argument("--tokenizer", default=None)
+    parser.add_argument("--adapter", default=None)
     parser.add_argument("--max-new-tokens", type=int, default=256)
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--max-model-len", type=int, default=2048)
@@ -55,6 +56,10 @@ def main() -> int:
         from vllm.inputs import TokensPrompt
     except ImportError:  # pragma: no cover - compatibility across vLLM releases
         TokensPrompt = None
+    try:
+        from vllm.lora.request import LoRARequest
+    except ImportError:  # pragma: no cover
+        LoRARequest = None
 
     from transformers import AutoTokenizer
 
@@ -88,6 +93,8 @@ def main() -> int:
         flush=True,
     )
 
+    if args.adapter and LoRARequest is None:
+        raise SystemExit("vLLM LoRA support is unavailable in this installation")
     load_started = time.perf_counter()
     llm = LLM(
         model=args.model_path,
@@ -97,6 +104,7 @@ def main() -> int:
         gpu_memory_utilization=args.gpu_memory_utilization,
         enforce_eager=args.enforce_eager,
         trust_remote_code=False,
+        enable_lora=bool(args.adapter),
     )
     load_time_s = time.perf_counter() - load_started
 
@@ -111,7 +119,11 @@ def main() -> int:
     )
 
     generation_started = time.perf_counter()
-    outputs = llm.generate(prompts, sampling)
+    if args.adapter:
+        lora_request = LoRARequest("sft_08b", 1, args.adapter)
+        outputs = llm.generate(prompts, sampling, lora_request=lora_request)
+    else:
+        outputs = llm.generate(prompts, sampling)
     eval_time_s = time.perf_counter() - generation_started
 
     predictions = []
@@ -142,6 +154,7 @@ def main() -> int:
     summary.update(
         {
             "model_path": args.model_path,
+            "adapter_path": args.adapter,
             "tokenizer_path": tokenizer_path,
             "data": args.data,
             "max_new_tokens": args.max_new_tokens,
